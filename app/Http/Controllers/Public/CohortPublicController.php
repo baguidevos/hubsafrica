@@ -9,6 +9,7 @@ use App\Mail\FounderWelcomeMail;
 use App\Models\Cohort;
 use App\Models\Entrepreneur;
 use App\Models\User;
+use App\Services\SaeGenderBreakdownService;
 use App\Support\CountryCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,6 +95,7 @@ class CohortPublicController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['required', 'string', 'max:30'],
             'country' => ['required', 'string', 'max:100'],
+            'gender' => ['nullable', 'string', 'max:20'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
             'first_name.required' => 'Le prénom est obligatoire.',
@@ -125,6 +127,7 @@ class CohortPublicController extends Controller
                 'email' => $validated['email'],
                 'phone' => $validated['phone'],
                 'country' => CountryCatalog::normalize($validated['country']) ?? $validated['country'],
+                'gender' => SaeGenderBreakdownService::normalizeGender($validated['gender'] ?? null),
                 'status' => EntrepreneurStatus::CANDIDAT,
             ]);
 

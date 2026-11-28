@@ -9,6 +9,7 @@ use App\Models\Entrepreneur;
 use App\Models\EntrepreneurInvitation;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\SaeGenderBreakdownService;
 use App\Support\CountryCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -50,6 +51,7 @@ class EntrepreneurInvitationController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'phone' => ['nullable', 'string', 'max:50'],
             'country' => ['nullable', 'string', 'max:100'],
+            'gender' => ['nullable', 'string', 'max:20'],
             'project_name' => ['nullable', 'string', 'max:255'],
             'project_sector' => ['nullable', 'string', 'max:100'],
             'project_description' => ['nullable', 'string', 'max:2000'],
@@ -102,6 +104,7 @@ class EntrepreneurInvitationController extends Controller
                     'email' => $invitation->email,
                     'phone' => $validated['phone'] ?? null,
                     'country' => CountryCatalog::normalize($validated['country'] ?? null),
+                    'gender' => SaeGenderBreakdownService::normalizeGender($validated['gender'] ?? null),
                     'status' => 'ACTIVE',
                 ]
             );
