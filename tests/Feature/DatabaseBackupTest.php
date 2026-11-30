@@ -25,6 +25,39 @@ test('service validates backup filenames and rejects path traversal', function (
         ->and($service->sanitizeDatabaseName(':memory:'))->toBe('memory');
 });
 
+test('service generates and resolves opaque download tokens without exposing filenames', function () {
+    $disk = Storage::disk('local');
+    $filename = 'db-mysql-prod-2026-11-30_120000.sql.gz';
+    $disk->put('backups/'.$filename, 'compressed-payload');
+
+    $service = app(DatabaseDumpService::class);
+    $token = $service->downloadTokenFor($filename);
+
+    expect($service->isValidDownloadToken($token))->toBeTrue()
+        ->and($token)->toMatch('/^[a-f0-9]{64}$/')
+        ->and($token)->not->toContain('.sql')
+        ->and($token)->not->toContain('.gz')
+        ->and($service->isValidDownloadToken('not-a-hex-token.sql'))->toBeFalse()
+        ->and($service->isValidDownloadToken(strtoupper($token)))->toBeFalse();
+
+    $resolved = $service->resolveBackupByToken($token);
+
+    expect($resolved['filename'])->toBe($filename)
+        ->and($resolved['path'])->toBe($disk->path('backups/'.$filename));
+
+    expect(fn () => $service->downloadTokenFor('../.env'))
+        ->toThrow(InvalidArgumentException::class, 'BACKUP_INVALID_FILENAME');
+
+    expect(fn () => $service->downloadTokenFor($filename, ''))
+        ->toThrow(RuntimeException::class, 'BACKUP_SIGNING_KEY_MISSING');
+
+    expect(fn () => $service->resolveBackupByToken('invalid-token.sql'))
+        ->toThrow(InvalidArgumentException::class, 'BACKUP_INVALID_TOKEN');
+
+    expect(fn () => $service->resolveBackupByToken(str_repeat('a', 64)))
+        ->toThrow(RuntimeException::class, 'BACKUP_NOT_FOUND');
+});
+
 test('service creates an uncompressed sql dump with schema and rows', function () {
     $user = User::factory()->create([
         'name' => 'Backup Verification User',
@@ -125,12 +158,35 @@ test('super admin can access backup page, create, download, and delete a dump', 
     expect($backups)->toHaveCount(1);
 
     $filename = $backups[0]['filename'];
+    $downloadToken = $backups[0]['download_token'];
+    $downloadUrl = route('admin.database-backups.download', ['token' => $downloadToken]);
+
+    expect($downloadUrl)
+        ->not->toContain('.sql')
+        ->not->toContain('.gz')
+        ->not->toContain('database-backups')
+        ->not->toContain($filename);
+
+    $this->actingAs($superAdmin)
+        ->get('/hubs-hq/database-backup-page')
+        ->assertOk()
+        ->assertSee($downloadUrl, false);
 
     $downloadResponse = $this->actingAs($superAdmin)
-        ->get(route('admin.database-backups.download', ['filename' => $filename]));
+        ->get($downloadUrl);
 
     $downloadResponse->assertOk()
-        ->assertDownload($filename);
+        ->assertDownload($filename)
+        ->assertHeader('Content-Type', 'application/octet-stream')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.database-backups.download', ['token' => str_repeat('0', 64)]))
+        ->assertNotFound();
+
+    $this->actingAs($superAdmin)
+        ->get('/hubs-hq/exports/'.$filename)
+        ->assertNotFound();
 
     Livewire::actingAs($superAdmin)
         ->test(DatabaseBackupPage::class)
@@ -145,15 +201,17 @@ test('non-super admin and guests cannot access backup page or download dumps', f
         'email' => 'regular-user@hubsafrica.org',
     ]);
 
-    Storage::disk('local')->put('backups/db-mysql-prod-2026-11-23_120000.sql.gz', 'secret-sql');
+    $filename = 'db-mysql-prod-2026-11-23_120000.sql.gz';
+    Storage::disk('local')->put('backups/'.$filename, 'secret-sql');
+    $token = app(DatabaseDumpService::class)->downloadTokenFor($filename);
 
     // Guest redirected to login
-    $this->get(route('admin.database-backups.download', ['filename' => 'db-mysql-prod-2026-11-23_120000.sql.gz']))
+    $this->get(route('admin.database-backups.download', ['token' => $token]))
         ->assertRedirect();
 
     // Non-super admin forbidden
     $this->actingAs($regularUser)
-        ->get(route('admin.database-backups.download', ['filename' => 'db-mysql-prod-2026-11-23_120000.sql.gz']))
+        ->get(route('admin.database-backups.download', ['token' => $token]))
         ->assertForbidden();
 
     $this->actingAs($regularUser)
