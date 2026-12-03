@@ -406,11 +406,12 @@ class CubeMethodologyTemplate implements AccompanimentTemplateInterface
                 DeliverableDefinition::updateOrCreate(
                     [
                         'sae_id' => $sae->id,
+                        'program_id' => $program->id,
                         'name' => $item['name'],
                         'target_type' => DeliverableTarget::STARTUP->value,
                     ],
                     [
-                        'program_id' => $program->id,
+                        'level_id' => $program->level_id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
                         'responsible_role' => DeliverableResponsibleRole::FONDATEUR->value,
                         'sequence_order' => $item['seq'],
@@ -428,11 +429,12 @@ class CubeMethodologyTemplate implements AccompanimentTemplateInterface
                 DeliverableDefinition::updateOrCreate(
                     [
                         'sae_id' => $sae->id,
+                        'program_id' => $program->id,
                         'name' => $item['name'],
                         'target_type' => DeliverableTarget::PROGRAMME->value,
                     ],
                     [
-                        'program_id' => $program->id,
+                        'level_id' => $program->level_id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
                         'responsible_role' => $item['role']->value,
                         'sequence_order' => $item['seq'],
