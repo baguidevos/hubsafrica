@@ -405,7 +405,7 @@
                                         {{ $item['deadline'] }}
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        @if($item['status'] === 'VALIDE' || $item['status'] === 'VALIDEE')
+                                        @if($item['status'] === \App\Enums\DeliverableSubmissionStatus::VALIDE->value)
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
                                                 <x-heroicon-m-check class="w-3 h-3 text-emerald-600" />
                                                 Validé

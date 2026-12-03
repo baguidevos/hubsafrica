@@ -23,39 +23,58 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::table('audit_logs', function (Blueprint $table): void {
-            $table->index(['entity', 'entity_id'], 'audit_logs_entity_entity_id_index');
-        });
+        $this->ensureIndexExists('audit_logs', ['entity', 'entity_id'], 'audit_logs_entity_entity_id_index');
 
         foreach ($this->saeStatusTables as $tableName) {
-            Schema::table($tableName, function (Blueprint $table) use ($tableName): void {
-                $table->index(['sae_id', 'status'], "{$tableName}_sae_id_status_index");
-            });
+            $this->ensureIndexExists($tableName, ['sae_id', 'status'], "{$tableName}_sae_id_status_index");
         }
 
-        if (Schema::hasIndex('documents', 'documents_documentable_type_documentable_id_index')) {
-            Schema::table('documents', function (Blueprint $table): void {
-                $table->dropIndex('documents_documentable_type_documentable_id_index');
-            });
-        }
+        $this->dropIndexIfExists('documents', 'documents_documentable_type_documentable_id_index');
     }
 
     public function down(): void
     {
-        if (! Schema::hasIndex('documents', 'documents_documentable_type_documentable_id_index')) {
-            Schema::table('documents', function (Blueprint $table): void {
-                $table->index(['documentable_type', 'documentable_id'], 'documents_documentable_type_documentable_id_index');
-            });
-        }
+        $this->ensureIndexExists('documents', ['documentable_type', 'documentable_id'], 'documents_documentable_type_documentable_id_index');
 
         foreach ($this->saeStatusTables as $tableName) {
-            Schema::table($tableName, function (Blueprint $table) use ($tableName): void {
-                $table->dropIndex("{$tableName}_sae_id_status_index");
-            });
+            $this->dropIndexIfExists($tableName, "{$tableName}_sae_id_status_index");
         }
 
-        Schema::table('audit_logs', function (Blueprint $table): void {
-            $table->dropIndex('audit_logs_entity_entity_id_index');
+        $this->dropIndexIfExists('audit_logs', 'audit_logs_entity_entity_id_index');
+    }
+
+    /**
+     * @param  list<string>  $columns
+     */
+    private function ensureIndexExists(string $tableName, array $columns, string $indexName): void
+    {
+        if (! Schema::hasTable($tableName)) {
+            return;
+        }
+
+        foreach ($columns as $column) {
+            if (! Schema::hasColumn($tableName, $column)) {
+                return;
+            }
+        }
+
+        if (Schema::hasIndex($tableName, $indexName) || Schema::hasIndex($tableName, $columns)) {
+            return;
+        }
+
+        Schema::table($tableName, function (Blueprint $table) use ($columns, $indexName): void {
+            $table->index($columns, $indexName);
+        });
+    }
+
+    private function dropIndexIfExists(string $tableName, string $indexName): void
+    {
+        if (! Schema::hasTable($tableName) || ! Schema::hasIndex($tableName, $indexName)) {
+            return;
+        }
+
+        Schema::table($tableName, function (Blueprint $table) use ($indexName): void {
+            $table->dropIndex($indexName);
         });
     }
 };

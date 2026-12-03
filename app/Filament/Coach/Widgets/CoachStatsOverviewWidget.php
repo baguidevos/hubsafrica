@@ -2,6 +2,7 @@
 
 namespace App\Filament\Coach\Widgets;
 
+use App\Enums\DeliverableSubmissionStatus;
 use App\Models\CoachAssignment;
 use App\Models\CoachingSession;
 use App\Models\DeliverableSubmission;
@@ -41,7 +42,10 @@ class CoachStatsOverviewWidget extends BaseWidget
         $totalHeures = round($totalMinutes / 60);
 
         $livrablesEnAttente = DeliverableSubmission::whereIn('project_id', $projectIds)
-            ->whereIn('status', ['SOUMISE', 'EN_EXAMEN'])
+            ->whereIn('status', [
+                DeliverableSubmissionStatus::SOUMIS->value,
+                DeliverableSubmissionStatus::EN_EVALUATION->value,
+            ])
             ->count();
 
         return [

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Entrepreneur\Widgets;
 
+use App\Enums\DeliverableSubmissionStatus;
 use App\Enums\ProjectStatus;
 use App\Filament\Entrepreneur\Resources\Projects\ProjectResource;
 use App\Models\CoachingSession;
@@ -39,7 +40,7 @@ class EntrepreneurStatsOverviewWidget extends BaseWidget
 
         $livrablesValides = $entrepreneurId
             ? DeliverableSubmission::where('entrepreneur_id', $entrepreneurId)
-                ->where('status', 'VALIDEE')
+                ->where('status', DeliverableSubmissionStatus::VALIDE->value)
                 ->count()
             : 0;
 

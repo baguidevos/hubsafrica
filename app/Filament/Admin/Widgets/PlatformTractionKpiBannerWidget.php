@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Widgets;
 
+use App\Enums\DeliverableSubmissionStatus;
 use App\Enums\Gender;
 use App\Models\Application;
 use App\Models\Coach;
@@ -84,7 +85,7 @@ class PlatformTractionKpiBannerWidget extends Widget
         // 7. Taux de validation des livrables
         $submissionsCount = DeliverableSubmission::withoutGlobalScopes()->count();
         $validatedCount = DeliverableSubmission::withoutGlobalScopes()
-            ->whereIn('status', ['VALIDE', 'VALIDEE'])
+            ->where('status', DeliverableSubmissionStatus::VALIDE->value)
             ->count();
         $validationRate = $submissionsCount > 0 ? round(($validatedCount / $submissionsCount) * 100, 1) : 100;
 
