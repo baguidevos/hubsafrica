@@ -58,6 +58,12 @@ class CoachForm
                                 ->default(true)
                                 ->inline(false),
 
+                            Toggle::make('can_access_sae_panel')
+                                ->label('Autoriser l\'accès au panel SAE')
+                                ->helperText('Accès opérationnel encadré à cette SAE uniquement (sans profil SAE, clés MCP, audit, gestion des coachs ni suppressions critiques). Requiert un coach actif.')
+                                ->default(false)
+                                ->inline(false),
+
                             Select::make('user_id')
                                 ->label('Compte utilisateur lié (optionnel)')
                                 ->relationship('user', 'name')

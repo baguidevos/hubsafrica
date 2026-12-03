@@ -3,6 +3,7 @@
 namespace App\Filament\Sae\Resources\Programs;
 
 use App\Enums\ApplicationStatus;
+use App\Filament\Concerns\RestrictsDeletionToSaeManagers;
 use App\Filament\Sae\Clusters\ProgrammesCluster;
 use App\Filament\Sae\Resources\Programs\Pages\CreateProgram;
 use App\Filament\Sae\Resources\Programs\Pages\EditProgram;
@@ -27,6 +28,8 @@ use Filament\Tables\Table;
 
 class ProgramResource extends Resource
 {
+    use RestrictsDeletionToSaeManagers;
+
     protected static ?string $model = Program::class;
 
     protected static ?string $cluster = ProgrammesCluster::class;

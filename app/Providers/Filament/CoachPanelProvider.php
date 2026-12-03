@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Models\Sae;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -41,6 +43,18 @@ class CoachPanelProvider extends PanelProvider
                 'primary' => Color::Indigo,
             ])
             ->tenant(Sae::class, slugAttribute: 'slug')
+            ->userMenuItems([
+                Action::make('switchToSaePanel')
+                    ->label('Accéder à l\'Espace SAE')
+                    ->icon('heroicon-o-building-office-2')
+                    ->url(fn (): ?string => ($tenant = Filament::getTenant()) ? Filament::getPanel('sae')->getUrl($tenant) : null)
+                    ->visible(function (): bool {
+                        $tenant = Filament::getTenant();
+                        $user = auth()->user();
+
+                        return (bool) ($tenant && $user?->canAccessSaePanelFor($tenant));
+                    }),
+            ])
             ->navigationGroups([
                 'Mon accompagnement',
                 'Outils & Partages',

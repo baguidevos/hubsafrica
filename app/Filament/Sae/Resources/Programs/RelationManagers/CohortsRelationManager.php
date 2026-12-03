@@ -26,6 +26,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 
 class CohortsRelationManager extends RelationManager
 {
@@ -38,6 +40,24 @@ class CohortsRelationManager extends RelationManager
     public function isReadOnly(): bool
     {
         return false;
+    }
+
+    protected function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        if (! auth()->user()?->canManageSae(Filament::getTenant())) {
+            return Response::deny('SAE_MANAGER_REQUIRED: La suppression de cohorte est réservée aux Responsables SAE.');
+        }
+
+        return parent::getDeleteAuthorizationResponse($record);
+    }
+
+    protected function getDeleteAnyAuthorizationResponse(): Response
+    {
+        if (! auth()->user()?->canManageSae(Filament::getTenant())) {
+            return Response::deny('SAE_MANAGER_REQUIRED: La suppression groupée de cohortes est réservée aux Responsables SAE.');
+        }
+
+        return parent::getDeleteAnyAuthorizationResponse();
     }
 
     public function form(Schema $schema): Schema

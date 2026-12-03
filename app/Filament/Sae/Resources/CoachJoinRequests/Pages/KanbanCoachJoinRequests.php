@@ -19,6 +19,11 @@ class KanbanCoachJoinRequests extends BoardPage
 
     protected static ?string $title = 'Recrutement des Coachs';
 
+    public static function canAccess(array $parameters = []): bool
+    {
+        return CoachJoinRequestResource::canAccess();
+    }
+
     protected function getHeaderActions(): array
     {
         return [

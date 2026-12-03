@@ -10,12 +10,15 @@ use App\Models\TimelineEvent;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 
 class CoachAssignmentsRelationManager extends RelationManager
 {
@@ -24,6 +27,24 @@ class CoachAssignmentsRelationManager extends RelationManager
     protected static ?string $title = 'Coachs assignés & Mentors';
 
     protected static string|\BackedEnum|null $icon = 'heroicon-o-academic-cap';
+
+    protected function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        if (! auth()->user()?->canManageSae(Filament::getTenant())) {
+            return Response::deny('SAE_MANAGER_REQUIRED: La révocation des affectations de coachs est réservée aux Responsables SAE.');
+        }
+
+        return parent::getDeleteAuthorizationResponse($record);
+    }
+
+    protected function getDeleteAnyAuthorizationResponse(): Response
+    {
+        if (! auth()->user()?->canManageSae(Filament::getTenant())) {
+            return Response::deny('SAE_MANAGER_REQUIRED: La révocation groupée des affectations est réservée aux Responsables SAE.');
+        }
+
+        return parent::getDeleteAnyAuthorizationResponse();
+    }
 
     public function table(Table $table): Table
     {
@@ -63,6 +84,8 @@ class CoachAssignmentsRelationManager extends RelationManager
                 Action::make('assign_coach')
                     ->label('Assigner un coach')
                     ->icon('heroicon-o-plus-circle')
+                    ->visible(fn (): bool => (bool) auth()->user()?->canManageSae(Filament::getTenant()))
+                    ->authorize(fn (): bool => (bool) auth()->user()?->canManageSae(Filament::getTenant()))
                     ->modalHeading('Assigner un coach à ce projet')
                     ->modalDescription(function () {
                         /** @var Project $project */
@@ -170,7 +193,8 @@ class CoachAssignmentsRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->modalHeading('Mettre fin à l\'affectation')
                     ->modalDescription(fn (CoachAssignment $record) => "Clôturer l'accompagnement du coach {$record->coach?->name} pour ce projet ?")
-                    ->visible(fn (CoachAssignment $record): bool => $record->status === CoachAssignmentStatus::ACTIF)
+                    ->visible(fn (CoachAssignment $record): bool => $record->status === CoachAssignmentStatus::ACTIF && (bool) auth()->user()?->canManageSae(Filament::getTenant()))
+                    ->authorize(fn (): bool => (bool) auth()->user()?->canManageSae(Filament::getTenant()))
                     ->action(function (CoachAssignment $record): void {
                         $record->update([
                             'status' => CoachAssignmentStatus::TERMINE,

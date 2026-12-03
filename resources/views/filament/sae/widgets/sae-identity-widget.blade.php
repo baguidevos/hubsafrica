@@ -1,6 +1,8 @@
 <x-filament-widgets::widget>
 @php
     $sae = $this->getSae();
+    $canManageSae = $sae && auth()->user()?->canManageSae($sae);
+    $canAccessCoachPanel = $sae && auth()->user()?->canAccessCoachPanelFor($sae);
 @endphp
 
 @if($sae)
@@ -64,23 +66,40 @@
                                 {{ $type->name }}
                             </span>
                         @empty
-                            <a href="{{ route('filament.sae.tenant.profile', ['tenant' => $sae]) }}"
-                               class="inline-flex items-center gap-1 rounded-lg border border-dashed border-amber-300 bg-amber-50/80 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300">
-                                <x-heroicon-m-plus class="h-3.5 w-3.5" />
-                                Définir les types de la SAE (Couveuse, Coworking, Pépinière...)
-                            </a>
+                            @if($canManageSae)
+                                <a href="{{ route('filament.sae.tenant.profile', ['tenant' => $sae]) }}"
+                                   class="inline-flex items-center gap-1 rounded-lg border border-dashed border-amber-300 bg-amber-50/80 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300">
+                                    <x-heroicon-m-plus class="h-3.5 w-3.5" />
+                                    Définir les types de la SAE (Couveuse, Coworking, Pépinière...)
+                                </a>
+                            @else
+                                <span class="text-xs italic text-gray-400">
+                                    Non spécifié
+                                </span>
+                            @endif
                         @endforelse
                     </div>
                 </div>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2 self-start sm:self-center">
-                <a href="{{ route('filament.sae.tenant.profile', ['tenant' => $sae]) }}"
-                   class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-xs hover:bg-gray-50 hover:text-gray-900 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10">
-                    <x-heroicon-m-adjustments-horizontal class="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-                    <span>Modifier le profil & types</span>
-                </a>
-            </div>
+            @if($canManageSae || $canAccessCoachPanel)
+                <div class="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-center">
+                    @if($canAccessCoachPanel)
+                        <a href="{{ \Filament\Facades\Filament::getPanel('coach')->getUrl($sae) }}"
+                           class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-semibold text-indigo-800 shadow-xs transition hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:text-indigo-200 dark:hover:bg-indigo-900/60">
+                            <x-heroicon-m-academic-cap class="h-4 w-4 shrink-0" />
+                            <span>Espace Coach</span>
+                        </a>
+                    @endif
+                    @if($canManageSae)
+                        <a href="{{ route('filament.sae.tenant.profile', ['tenant' => $sae]) }}"
+                           class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-xs hover:bg-gray-50 hover:text-gray-900 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10">
+                            <x-heroicon-m-adjustments-horizontal class="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
+                            <span>Modifier le profil & types</span>
+                        </a>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
 @endif

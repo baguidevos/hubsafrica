@@ -10,6 +10,7 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -79,12 +80,173 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
     public function isSaeManager(): bool
     {
         return $this->ownedSae()->exists()
-            || $this->saes()->wherePivot('role', 'RESPONSABLE')->exists();
+            || $this->saes()
+                ->wherePivot('role', 'RESPONSABLE')
+                ->wherePivotIn('status', ['ACTIVE', 'ACTIF'])
+                ->exists();
+    }
+
+    public function isActiveAccount(): bool
+    {
+        $status = $this->getAttribute('status');
+
+        if (! is_string($status) || $status === '') {
+            return true;
+        }
+
+        return in_array(strtoupper($status), ['ACTIVE', 'ACTIF'], true);
+    }
+
+    /**
+     * Vérifie si l'utilisateur est Propriétaire ou Responsable actif de la structure SAE ciblée.
+     */
+    public function isSaeManagerFor(?Model $tenant): bool
+    {
+        if (! $tenant instanceof Sae || ! $this->isActiveAccount()) {
+            return false;
+        }
+
+        if ($tenant->owner_id !== null && (int) $tenant->owner_id === (int) $this->id) {
+            return true;
+        }
+
+        return $this->saes()
+            ->where('saes.id', $tenant->id)
+            ->wherePivot('role', 'RESPONSABLE')
+            ->wherePivotIn('status', ['ACTIVE', 'ACTIF'])
+            ->exists();
+    }
+
+    /**
+     * Détermine si l'utilisateur dispose des droits de gouvernance SAE sur le tenant courant.
+     */
+    public function canManageSae(?Model $tenant): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->isSaeManagerFor($tenant);
     }
 
     public function coachProfile(): HasOne
     {
         return $this->hasOne(Coach::class, 'user_id');
+    }
+
+    /**
+     * @return HasMany<Coach, $this>
+     */
+    public function coachProfiles(): HasMany
+    {
+        return $this->hasMany(Coach::class, 'user_id');
+    }
+
+    /**
+     * Vérifie strictement qu'un coach est actif (compte + rattachement + profil coach)
+     * ET explicitement autorisé à accéder au panel SAE de cette structure précise.
+     */
+    public function isAuthorizedSaePanelCoachFor(?Model $tenant): bool
+    {
+        if (! $tenant instanceof Sae || ! $this->isActiveAccount()) {
+            return false;
+        }
+
+        $hasActiveCoachMembership = $this->saes()
+            ->where('saes.id', $tenant->id)
+            ->wherePivot('role', 'COACH')
+            ->wherePivotIn('status', ['ACTIVE', 'ACTIF'])
+            ->exists();
+
+        if (! $hasActiveCoachMembership) {
+            return false;
+        }
+
+        return Coach::withoutGlobalScopes()
+            ->where('sae_id', $tenant->id)
+            ->where('user_id', $this->id)
+            ->authorizedForSaePanel()
+            ->exists();
+    }
+
+    /**
+     * Retourne uniquement les SAE sur lesquelles ce coach est actif et explicitement autorisé sur le panel SAE.
+     *
+     * @return Collection<int, Sae>
+     */
+    public function authorizedSaePanelCoachSaes(): Collection
+    {
+        if (! $this->isActiveAccount()) {
+            return collect();
+        }
+
+        $activeCoachSaeIds = $this->saes()
+            ->wherePivot('role', 'COACH')
+            ->wherePivotIn('status', ['ACTIVE', 'ACTIF'])
+            ->pluck('saes.id');
+
+        if ($activeCoachSaeIds->isEmpty()) {
+            return collect();
+        }
+
+        $authorizedSaeIds = Coach::withoutGlobalScopes()
+            ->where('user_id', $this->id)
+            ->whereIn('sae_id', $activeCoachSaeIds)
+            ->authorizedForSaePanel()
+            ->pluck('sae_id')
+            ->unique();
+
+        if ($authorizedSaeIds->isEmpty()) {
+            return collect();
+        }
+
+        return Sae::query()->whereIn('id', $authorizedSaeIds)->get();
+    }
+
+    public function hasAuthorizedSaePanelCoachAccess(): bool
+    {
+        return $this->authorizedSaePanelCoachSaes()->isNotEmpty();
+    }
+
+    /**
+     * Détermine si l'utilisateur peut accéder au panel /sae pour une structure donnée.
+     */
+    public function canAccessSaePanelFor(?Model $tenant): bool
+    {
+        if (! $tenant instanceof Sae) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->isSaeManagerFor($tenant)
+            || $this->isAuthorizedSaePanelCoachFor($tenant);
+    }
+
+    /**
+     * Détermine si l'utilisateur peut accéder au panel /coach pour une structure donnée.
+     */
+    public function canAccessCoachPanelFor(?Model $tenant): bool
+    {
+        if (! $tenant instanceof Sae) {
+            return false;
+        }
+
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        if (! $this->isActiveAccount()) {
+            return false;
+        }
+
+        return $this->saes()
+            ->where('saes.id', $tenant->id)
+            ->wherePivot('role', 'COACH')
+            ->wherePivotIn('status', ['ACTIVE', 'ACTIF'])
+            ->exists();
     }
 
     public function entrepreneurProfile(): HasOne
@@ -137,9 +299,10 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
             return $this->isSuperAdmin();
         }
 
-        // 3. Panel SAE : Strictement réservé aux Responsables et Propriétaires de SAE (ou nouveau compte SAE en cours d'enregistrement)
+        // 3. Panel SAE : Responsables / Propriétaires de SAE, Coachs actifs explicitement autorisés, ou nouveau compte SAE en cours d'enregistrement
         if ($panelId === 'sae') {
             return $this->isSaeManager()
+                || $this->hasAuthorizedSaePanelCoachAccess()
                 || $this->canCreateTenants();
         }
 
@@ -172,8 +335,10 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
             }
 
             return $tenants
-                ->merge($this->saes()->wherePivot('role', 'RESPONSABLE')->get())
-                ->unique('id');
+                ->merge($this->saes()->wherePivot('role', 'RESPONSABLE')->wherePivotIn('status', ['ACTIVE', 'ACTIF'])->get())
+                ->merge($this->authorizedSaePanelCoachSaes())
+                ->unique('id')
+                ->values();
         }
 
         if ($panelId === 'coach') {
@@ -207,14 +372,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasTenant
         $currentPanelId = Filament::getCurrentPanel()?->getId();
 
         if ($currentPanelId === 'sae') {
-            if ($this->ownedSae && $this->ownedSae->id === $tenant->id) {
-                return true;
-            }
-
-            return $this->saes()
-                ->where('saes.id', $tenant->id)
-                ->wherePivot('role', 'RESPONSABLE')
-                ->exists();
+            return $this->canAccessSaePanelFor($tenant);
         }
 
         if ($currentPanelId === 'coach') {

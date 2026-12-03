@@ -1,5 +1,6 @@
 @php
     $sae = $this->getSae();
+    $canAccessSaePanel = $sae && auth()->user()?->canAccessSaePanelFor($sae);
 @endphp
 
 @if($sae)
@@ -44,8 +45,15 @@
                 </div>
             </div>
 
-            @if($sae->email || $sae->website)
-                <div class="flex items-center gap-3 self-start sm:self-center text-xs text-gray-500 dark:text-gray-400">
+            @if($canAccessSaePanel || $sae->email || $sae->website)
+                <div class="flex flex-wrap items-center gap-3 self-start sm:self-center text-xs text-gray-500 dark:text-gray-400">
+                    @if($canAccessSaePanel)
+                        <a href="{{ \Filament\Facades\Filament::getPanel('sae')->getUrl($sae) }}"
+                           class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-teal-200 bg-teal-50/80 px-3 py-1.5 text-xs font-semibold text-teal-800 shadow-xs transition hover:bg-teal-100 dark:border-teal-800/60 dark:bg-teal-950/50 dark:text-teal-200 dark:hover:bg-teal-900/60">
+                            <x-heroicon-m-building-office-2 class="h-4 w-4 shrink-0" />
+                            <span>Espace SAE</span>
+                        </a>
+                    @endif
                     @if($sae->website)
                         <a href="{{ $sae->website }}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 flex items-center gap-1 font-medium transition">
                             <x-heroicon-m-globe-alt class="h-4 w-4" />

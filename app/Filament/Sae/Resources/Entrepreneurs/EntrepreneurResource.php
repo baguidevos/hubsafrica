@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\Entrepreneurs;
 
+use App\Filament\Concerns\RestrictsDeletionToSaeManagers;
 use App\Filament\Sae\Clusters\PortefeuilleCluster;
 use App\Filament\Sae\Resources\Entrepreneurs\Pages\CreateEntrepreneur;
 use App\Filament\Sae\Resources\Entrepreneurs\Pages\EditEntrepreneur;
@@ -23,6 +24,8 @@ use Filament\Tables\Table;
 
 class EntrepreneurResource extends Resource
 {
+    use RestrictsDeletionToSaeManagers;
+
     protected static ?string $model = Entrepreneur::class;
 
     protected static ?string $cluster = PortefeuilleCluster::class;

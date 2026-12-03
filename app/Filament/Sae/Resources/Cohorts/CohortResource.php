@@ -3,6 +3,7 @@
 namespace App\Filament\Sae\Resources\Cohorts;
 
 use App\Enums\ApplicationStatus;
+use App\Filament\Concerns\RestrictsDeletionToSaeManagers;
 use App\Filament\Sae\Clusters\ProgrammesCluster;
 use App\Filament\Sae\Resources\Cohorts\Pages\CreateCohort;
 use App\Filament\Sae\Resources\Cohorts\Pages\EditCohort;
@@ -25,6 +26,8 @@ use Filament\Tables\Table;
 
 class CohortResource extends Resource
 {
+    use RestrictsDeletionToSaeManagers;
+
     protected static ?string $model = Cohort::class;
 
     protected static ?string $cluster = ProgrammesCluster::class;

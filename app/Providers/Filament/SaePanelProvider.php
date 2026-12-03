@@ -75,6 +75,18 @@ class SaePanelProvider extends PanelProvider
             ->tenant(Sae::class, slugAttribute: 'slug')
             ->tenantRegistration(RegisterSae::class)
             ->tenantProfile(EditSaeProfile::class)
+            ->userMenuItems([
+                Action::make('switchToCoachPanel')
+                    ->label('Revenir à l\'Espace Coach')
+                    ->icon('heroicon-o-academic-cap')
+                    ->url(fn (): ?string => ($tenant = Filament::getTenant()) ? Filament::getPanel('coach')->getUrl($tenant) : null)
+                    ->visible(function (): bool {
+                        $tenant = Filament::getTenant();
+                        $user = auth()->user();
+
+                        return (bool) ($tenant && $user?->canAccessCoachPanelFor($tenant));
+                    }),
+            ])
             ->navigationGroups([
                 'Pilotage',
                 'Système',
@@ -135,9 +147,10 @@ class SaePanelProvider extends PanelProvider
                             ->icon('heroicon-o-academic-cap')
                             ->color('purple')
                             ->keyBindings(['mod+shift+k'])
-                            ->badge(fn () => Filament::getTenant() ? CoachJoinRequest::query()->where('status', CoachJoinRequestStatus::PENDING)->count() ?: null : null)
+                            ->visible(fn (): bool => CoachJoinRequestResource::canAccess())
+                            ->badge(fn () => (CoachJoinRequestResource::canAccess() && Filament::getTenant()) ? CoachJoinRequest::query()->where('status', CoachJoinRequestStatus::PENDING)->count() ?: null : null)
                             ->badgeColor('danger')
-                            ->url(fn (): ?string => Filament::getTenant() ? CoachJoinRequestResource::getUrl('kanban', ['tenant' => Filament::getTenant()]) : null),
+                            ->url(fn (): ?string => (CoachJoinRequestResource::canAccess() && Filament::getTenant()) ? CoachJoinRequestResource::getUrl('kanban', ['tenant' => Filament::getTenant()]) : null),
                     ]),
             ])
             ->databaseNotifications()

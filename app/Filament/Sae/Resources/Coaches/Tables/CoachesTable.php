@@ -58,6 +58,15 @@ class CoachesTable
                     ->boolean()
                     ->sortable(),
 
+                IconColumn::make('can_access_sae_panel')
+                    ->label('Accès SAE')
+                    ->boolean()
+                    ->state(fn (Coach $record): bool => $record->isAuthorizedForSaePanel())
+                    ->tooltip(fn (Coach $record): ?string => $record->can_access_sae_panel && ! $record->isActive()
+                        ? 'Autorisé mais inactif — accès bloqué tant que le statut du coach n\'est pas actif'
+                        : null)
+                    ->sortable(),
+
                 TextColumn::make('availability')
                     ->label('Disponibilité')
                     ->placeholder('Non précisée')
@@ -70,6 +79,9 @@ class CoachesTable
 
                 TernaryFilter::make('is_external')
                     ->label('Externe'),
+
+                TernaryFilter::make('can_access_sae_panel')
+                    ->label('Accès panel SAE'),
             ])
             ->recordActions([
                 Action::make('assign_projects')
