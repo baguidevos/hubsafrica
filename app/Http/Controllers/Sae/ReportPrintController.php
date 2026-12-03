@@ -20,7 +20,7 @@ class ReportPrintController extends Controller
     {
         $user = auth()->user();
 
-        if (! $user || ! $user->canAccessTenant($tenant)) {
+        if (! $user || ! $user->canAccessSaePanelFor($tenant)) {
             abort(403, 'Accès non autorisé aux rapports de cette structure.');
         }
     }

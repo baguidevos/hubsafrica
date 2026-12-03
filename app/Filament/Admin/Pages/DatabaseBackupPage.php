@@ -43,6 +43,7 @@ class DatabaseBackupPage extends Page
     /**
      * @return array<int, array{
      *     filename: string,
+     *     download_token: string,
      *     size: int,
      *     size_human: string,
      *     created_at: string,

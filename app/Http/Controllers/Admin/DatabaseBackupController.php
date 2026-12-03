@@ -14,9 +14,9 @@ class DatabaseBackupController extends Controller
     public function __construct(private readonly DatabaseDumpService $dumpService) {}
 
     /**
-     * Télécharge une sauvegarde existante depuis le stockage privé (Super Admin uniquement).
+     * Télécharge une sauvegarde existante depuis le stockage privé via son jeton opaque (Super Admin uniquement).
      */
-    public function download(Request $request, string $filename): BinaryFileResponse
+    public function download(Request $request, string $token): BinaryFileResponse
     {
         $user = $request->user();
 
@@ -25,17 +25,16 @@ class DatabaseBackupController extends Controller
         }
 
         try {
-            $absolutePath = $this->dumpService->resolveBackupPath($filename);
+            $backup = $this->dumpService->resolveBackupByToken($token);
         } catch (InvalidArgumentException) {
-            abort(400, 'Nom de fichier de sauvegarde invalide.');
+            abort(400, 'Jeton de sauvegarde invalide.');
         } catch (RuntimeException) {
             abort(404, 'Sauvegarde introuvable.');
         }
 
-        $contentType = str_ends_with($filename, '.gz') ? 'application/gzip' : 'application/sql';
-
-        return response()->download($absolutePath, $filename, [
-            'Content-Type' => $contentType,
+        return response()->download($backup['path'], $backup['filename'], [
+            'Content-Type' => 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
     }

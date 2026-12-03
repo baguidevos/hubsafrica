@@ -2,6 +2,7 @@
     @php
         $d = $this->getAnalyticsData();
         $countryBreakdown = $this->getCountryBreakdown();
+        $genderBreakdown = $this->getGenderBreakdown();
         $tenant = $this->getActiveTenant();
         $branding = app(\App\Services\ReportExportService::class)->getTenantBranding($tenant);
     @endphp
@@ -44,6 +45,15 @@
                         size="sm"
                     >
                         Export Pays &amp; Appels (Excel)
+                    </x-filament::button>
+
+                    <x-filament::button
+                        wire:click="exportGenderBreakdownCsv"
+                        color="info"
+                        icon="heroicon-o-users"
+                        size="sm"
+                    >
+                        Export Genre &amp; Appels (Excel)
                     </x-filament::button>
 
                     <x-filament::button
@@ -430,6 +440,124 @@
                                                     <td class="px-3 py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ $countryRow['country'] }}</td>
                                                     <td class="px-3 py-1.5 text-right font-bold text-gray-900 dark:text-white tabular-nums">{{ $countryRow['count'] }}</td>
                                                     <td class="px-3 py-1.5 text-right text-gray-500 dark:text-gray-400 tabular-nums w-20">{{ number_format($countryRow['percentage'], 1, ',', '') }}%</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="p-6 border border-dashed rounded-xl border-gray-200 dark:border-white/10 text-center">
+                            <p class="text-xs text-gray-400 dark:text-gray-500">Aucune candidature soumise pour ce périmètre.</p>
+                        </div>
+                    @endif
+                </div>
+            </div>
+        </x-filament::section>
+
+        <!-- Répartition par Genre & par Appel -->
+        @php
+            $gbSummary = $genderBreakdown['summary'] ?? [];
+            $globalByGender = $genderBreakdown['global_by_gender'] ?? [];
+            $byCallAndGender = $genderBreakdown['by_call_and_gender'] ?? [];
+        @endphp
+
+        <x-filament::section>
+            <x-slot name="heading">
+                <div class="flex items-center gap-2 text-sm font-bold">
+                    <x-heroicon-m-users class="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                    <span>Répartition par genre &amp; par appel</span>
+                </div>
+            </x-slot>
+
+            <x-slot name="headerEnd">
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-filament::badge color="primary">
+                        {{ $gbSummary['total_accounts'] ?? 0 }} comptes au total
+                    </x-filament::badge>
+                    <x-filament::badge color="info">
+                        {{ $gbSummary['total_applications'] ?? 0 }} candidatures
+                    </x-filament::badge>
+                    <x-filament::button
+                        color="info"
+                        size="xs"
+                        icon="heroicon-m-table-cells"
+                        wire:click="exportGenderBreakdownCsv"
+                    >
+                        Exporter CSV / Excel
+                    </x-filament::button>
+                </div>
+            </x-slot>
+
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                Le genre est résolu depuis le <strong>compte entrepreneur</strong> en priorité, puis en repli depuis le formulaire de candidature si non renseigné sur le compte. La répartition globale inclut tous les comptes inscrits, y compris les comptes sans projet.
+            </p>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Tableau 1 : Répartition globale par genre -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-3">
+                        1. Répartition globale par genre (tous les comptes, y compris sans projet)
+                    </h4>
+
+                    @if(count($globalByGender) > 0)
+                        <div class="overflow-x-auto rounded-xl border border-gray-200/70 dark:border-white/10">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-50 dark:bg-white/5 text-gray-500 dark:text-gray-400 uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-2.5 font-bold">Genre</th>
+                                        <th class="px-3 py-2.5 font-bold text-right">Total</th>
+                                        <th class="px-3 py-2.5 font-bold text-right">Candidatures</th>
+                                        <th class="px-3 py-2.5 font-bold text-right">Avec projet</th>
+                                        <th class="px-3 py-2.5 font-bold text-right">Sans projet</th>
+                                        <th class="px-3 py-2.5 font-bold text-right">Part</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+                                    @foreach($globalByGender as $row)
+                                        <tr class="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                                            <td class="px-3 py-2 font-semibold text-gray-900 dark:text-white">{{ $row['gender'] }}</td>
+                                            <td class="px-3 py-2 text-right font-bold text-gray-900 dark:text-white tabular-nums">{{ $row['total_accounts'] }}</td>
+                                            <td class="px-3 py-2 text-right text-primary-600 dark:text-primary-400 tabular-nums">{{ $row['with_application'] }}</td>
+                                            <td class="px-3 py-2 text-right text-emerald-600 dark:text-emerald-400 tabular-nums">{{ $row['with_project'] }}</td>
+                                            <td class="px-3 py-2 text-right text-amber-600 dark:text-amber-400 tabular-nums">{{ $row['without_project'] }}</td>
+                                            <td class="px-3 py-2 text-right text-gray-500 dark:text-gray-400 tabular-nums">{{ number_format($row['percentage'], 1, ',', '') }}%</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <div class="p-6 border border-dashed rounded-xl border-gray-200 dark:border-white/10 text-center">
+                            <p class="text-xs text-gray-400 dark:text-gray-500">Aucun compte entrepreneur enregistré pour le moment.</p>
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Tableau 2 : Répartition par appel × genre -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-3">
+                        2. Répartition par appel (Programme / Cohorte) × Genre
+                    </h4>
+
+                    @if(count($byCallAndGender) > 0)
+                        <div class="space-y-3">
+                            @foreach($byCallAndGender as $call)
+                                <div class="rounded-xl border border-gray-200/70 dark:border-white/10 overflow-hidden">
+                                    <div class="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-white/5 border-b border-gray-200/60 dark:border-white/10">
+                                        <span class="text-xs font-bold text-gray-900 dark:text-white">{{ $call['call_label'] }}</span>
+                                        <x-filament::badge color="primary" size="sm">
+                                            {{ $call['total_applications'] }} candidature(s)
+                                        </x-filament::badge>
+                                    </div>
+                                    <table class="w-full text-xs text-left">
+                                        <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+                                            @foreach($call['genders'] as $genderRow)
+                                                <tr class="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                                                    <td class="px-3 py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ $genderRow['gender'] }}</td>
+                                                    <td class="px-3 py-1.5 text-right font-bold text-gray-900 dark:text-white tabular-nums">{{ $genderRow['count'] }}</td>
+                                                    <td class="px-3 py-1.5 text-right text-gray-500 dark:text-gray-400 tabular-nums w-20">{{ number_format($genderRow['percentage'], 1, ',', '') }}%</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>

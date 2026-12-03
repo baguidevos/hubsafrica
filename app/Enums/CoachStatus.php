@@ -30,4 +30,12 @@ enum CoachStatus: string implements HasColor, HasLabel
             self::SUSPENDU => 'danger',
         };
     }
+
+    public function isActive(): bool
+    {
+        return match ($this) {
+            self::ACTIF, self::ACTIVE => true,
+            self::INACTIF, self::INACTIVE, self::SUSPENDU => false,
+        };
+    }
 }

@@ -6,7 +6,6 @@ use App\Enums\ApplicationStatus;
 use App\Enums\DocumentCategory;
 use App\Enums\EntrepreneurStatus;
 use App\Enums\FormType;
-use App\Enums\Gender;
 use App\Enums\ProjectStatus;
 use App\Mail\ApplicationReceivedMail;
 use App\Mail\FounderWelcomeMail;
@@ -21,6 +20,7 @@ use App\Models\Project;
 use App\Models\Sae;
 use App\Models\TimelineEvent;
 use App\Models\User;
+use App\Services\SaeGenderBreakdownService;
 use App\Support\CountryCatalog;
 use App\Support\EntrepreneurCompletionChecker;
 use App\Support\FormSubmissionRedirectResolver;
@@ -92,7 +92,7 @@ class HandleCandidatureSubmission
                 ->orWhere('email', $user->email)
                 ->first();
 
-            $genderValue = ($data['gender'] ?? 'M') === 'F' ? Gender::F : Gender::M;
+            $detectedGender = SaeGenderBreakdownService::extractGenderFromAnswers($data);
             $detectedCountry = CountryCatalog::extractCountryFromAnswers($data);
 
             if (! $entrepreneur) {
@@ -105,7 +105,7 @@ class HandleCandidatureSubmission
                     'last_name' => $data['last_name'] ?? ($names[1] ?? ''),
                     'email' => $user->email,
                     'phone' => $data['phone'] ?? '',
-                    'gender' => $genderValue,
+                    'gender' => $detectedGender,
                     'country' => $detectedCountry,
                     'territory' => $data['city'] ?? $data['territory'] ?? 'Dakar',
                     'status' => EntrepreneurStatus::CANDIDAT,
@@ -114,6 +114,9 @@ class HandleCandidatureSubmission
                 $updates = [];
                 if (empty($entrepreneur->phone) && ! empty($data['phone'])) {
                     $updates['phone'] = $data['phone'];
+                }
+                if (empty($entrepreneur->gender) && $detectedGender !== null) {
+                    $updates['gender'] = $detectedGender;
                 }
                 if (empty($entrepreneur->country) && $detectedCountry !== null) {
                     $updates['country'] = $detectedCountry;

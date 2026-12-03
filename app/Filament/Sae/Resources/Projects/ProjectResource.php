@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\Projects;
 
+use App\Filament\Concerns\RestrictsDeletionToSaeManagers;
 use App\Filament\Sae\Clusters\PortefeuilleCluster;
 use App\Filament\Sae\Resources\Applications\RelationManagers\DocumentsRelationManager;
 use App\Filament\Sae\Resources\Projects\Pages\CreateProject;
@@ -28,6 +29,8 @@ use Filament\Tables\Table;
 
 class ProjectResource extends Resource
 {
+    use RestrictsDeletionToSaeManagers;
+
     protected static ?string $model = Project::class;
 
     protected static ?string $cluster = PortefeuilleCluster::class;

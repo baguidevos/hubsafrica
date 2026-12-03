@@ -149,7 +149,7 @@
                                                 size="xs"
                                                 color="info"
                                                 icon="heroicon-o-arrow-down-tray"
-                                                :href="route('admin.database-backups.download', ['filename' => $backup['filename']])"
+                                                :href="route('admin.database-backups.download', ['token' => $backup['download_token']])"
                                             >
                                                 Télécharger
                                             </x-filament::button>

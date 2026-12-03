@@ -10,12 +10,18 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
 
 class EditSaeProfile extends EditTenantProfile
 {
     public static function getLabel(): string
     {
         return 'Profil de la SAE';
+    }
+
+    public static function canView(Model $tenant): bool
+    {
+        return (bool) auth()->user()?->canManageSae($tenant);
     }
 
     public function form(Schema $schema): Schema

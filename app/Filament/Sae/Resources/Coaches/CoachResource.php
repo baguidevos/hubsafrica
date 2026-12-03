@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\Coaches;
 
+use App\Filament\Concerns\RestrictsToSaeManagers;
 use App\Filament\Sae\Clusters\AccompagnementCluster;
 use App\Filament\Sae\Resources\Coaches\Pages\CreateCoach;
 use App\Filament\Sae\Resources\Coaches\Pages\EditCoach;
@@ -17,6 +18,8 @@ use Filament\Tables\Table;
 
 class CoachResource extends Resource
 {
+    use RestrictsToSaeManagers;
+
     protected static ?string $model = Coach::class;
 
     protected static ?string $cluster = AccompagnementCluster::class;

@@ -32,12 +32,19 @@ class McpIntegrationPage extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return Filament::getTenant()?->isAiFeatureEnabled('mcp_keys_enabled') ?? false;
+        return static::canAccess();
     }
 
     public static function canAccess(): bool
     {
-        return Filament::getTenant()?->isAiFeatureEnabled('mcp_keys_enabled') ?? false;
+        $tenant = Filament::getTenant();
+        $user = auth()->user();
+
+        if (! $tenant instanceof Sae || ! $user?->canManageSae($tenant)) {
+            return false;
+        }
+
+        return $tenant->isAiFeatureEnabled('mcp_keys_enabled');
     }
 
     /**
@@ -134,6 +141,9 @@ class McpIntegrationPage extends Page
 
     public function regenerateOAuthSecret(): void
     {
+        $tenant = $this->getActiveTenant();
+        abort_unless(auth()->user()?->canManageSae($tenant), 403);
+
         $client = $this->oAuthClient;
 
         if (! $client) {
@@ -186,6 +196,8 @@ class McpIntegrationPage extends Page
                         return;
                     }
 
+                    abort_unless($user->canManageSae($tenant), 403);
+
                     $expiresAt = ! empty($data['expires_at']) ? Carbon::parse($data['expires_at']) : null;
                     $result = McpApiKey::createToken($tenant, $user, $data['name'], $expiresAt);
 
@@ -209,6 +221,8 @@ class McpIntegrationPage extends Page
         if (! $tenant) {
             return;
         }
+
+        abort_unless(auth()->user()?->canManageSae($tenant), 403);
 
         $key = McpApiKey::where('sae_id', $tenant->id)->where('id', $id)->first();
 
@@ -238,6 +252,8 @@ class McpIntegrationPage extends Page
 
             return;
         }
+
+        abort_unless($user->canManageSae($tenant), 403);
 
         $label = trim($this->streamableLinkName);
         if ($label === '') {

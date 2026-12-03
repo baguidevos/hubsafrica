@@ -93,9 +93,10 @@ Route::middleware(['auth'])->prefix('auth/impersonate')->name('admin.impersonate
 });
 
 // Téléchargement sécurisé des sauvegardes BDD (Super Admin uniquement)
-Route::middleware(['auth'])->prefix('hubs-hq/database-backups')->name('admin.database-backups.')->group(function () {
-    Route::get('/download/{filename}', [DatabaseBackupController::class, 'download'])
-        ->where('filename', '[A-Za-z0-9._-]+')
+// URL opaque sans extension (.sql/.gz) ni mot-clé sensible pour éviter les faux positifs WAF (LWS Protect / ModSecurity)
+Route::middleware(['auth'])->prefix('hubs-hq/exports')->name('admin.database-backups.')->group(function () {
+    Route::get('/{token}', [DatabaseBackupController::class, 'download'])
+        ->where('token', '[a-f0-9]{64}')
         ->name('download');
 });
 

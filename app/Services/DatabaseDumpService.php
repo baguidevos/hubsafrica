@@ -119,6 +119,7 @@ class DatabaseDumpService
      *
      * @return array<int, array{
      *     filename: string,
+     *     download_token: string,
      *     size: int,
      *     size_human: string,
      *     created_at: string,
@@ -148,6 +149,7 @@ class DatabaseDumpService
 
             $backups[] = [
                 'filename' => $filename,
+                'download_token' => $this->downloadTokenFor($filename),
                 'size' => $size,
                 'size_human' => $this->formatBytes($size),
                 'created_at' => date('Y-m-d H:i:s', $timestamp),
@@ -159,6 +161,55 @@ class DatabaseDumpService
         usort($backups, static fn (array $first, array $second): int => $second['timestamp'] <=> $first['timestamp']);
 
         return $backups;
+    }
+
+    /**
+     * Génère un identifiant opaque (HMAC-SHA256) pour télécharger une sauvegarde sans exposer son nom ni son extension dans l'URL.
+     */
+    public function downloadTokenFor(string $filename, ?string $signingKey = null): string
+    {
+        if (! $this->isValidBackupFilename($filename)) {
+            throw new InvalidArgumentException("BACKUP_INVALID_FILENAME: Nom de fichier de sauvegarde invalide ({$filename}).");
+        }
+
+        $resolvedKey = $signingKey ?? (string) config('app.key');
+
+        if ($resolvedKey === '') {
+            throw new RuntimeException('BACKUP_SIGNING_KEY_MISSING: Clé applicative (APP_KEY) manquante pour générer le jeton de téléchargement.');
+        }
+
+        return hash_hmac('sha256', $filename, $resolvedKey);
+    }
+
+    /**
+     * Vérifie qu'un jeton de téléchargement respecte strictement le format hexadécimal SHA-256 (64 caractères).
+     */
+    public function isValidDownloadToken(string $token): bool
+    {
+        return (bool) preg_match('/^[a-f0-9]{64}$/', $token);
+    }
+
+    /**
+     * Résout une sauvegarde existante à partir de son jeton opaque de téléchargement.
+     *
+     * @return array{filename: string, path: string}
+     */
+    public function resolveBackupByToken(string $token): array
+    {
+        if (! $this->isValidDownloadToken($token)) {
+            throw new InvalidArgumentException('BACKUP_INVALID_TOKEN: Jeton de téléchargement de sauvegarde invalide.');
+        }
+
+        foreach ($this->listBackups() as $backup) {
+            if (hash_equals($backup['download_token'], $token)) {
+                return [
+                    'filename' => $backup['filename'],
+                    'path' => $this->resolveBackupPath($backup['filename']),
+                ];
+            }
+        }
+
+        throw new RuntimeException('BACKUP_NOT_FOUND: La sauvegarde demandée est introuvable.');
     }
 
     /**

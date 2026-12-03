@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\CoachInvitations;
 
+use App\Filament\Concerns\RestrictsToSaeManagers;
 use App\Filament\Sae\Clusters\AccompagnementCluster;
 use App\Filament\Sae\Resources\CoachInvitations\Pages\CreateCoachInvitation;
 use App\Filament\Sae\Resources\CoachInvitations\Pages\EditCoachInvitation;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class CoachInvitationResource extends Resource
 {
+    use RestrictsToSaeManagers;
+
     protected static ?string $model = CoachInvitation::class;
 
     protected static ?string $cluster = AccompagnementCluster::class;

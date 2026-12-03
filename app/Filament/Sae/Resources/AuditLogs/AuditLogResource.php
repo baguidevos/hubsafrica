@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\AuditLogs;
 
+use App\Filament\Concerns\RestrictsToSaeManagers;
 use App\Filament\Sae\Resources\AuditLogs\Pages\ListAuditLogs;
 use App\Filament\Sae\Resources\AuditLogs\Schemas\AuditLogForm;
 use App\Filament\Sae\Resources\AuditLogs\Tables\AuditLogsTable;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class AuditLogResource extends Resource
 {
+    use RestrictsToSaeManagers;
+
     protected static ?string $model = AuditLog::class;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Système';
