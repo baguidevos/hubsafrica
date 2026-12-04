@@ -27,7 +27,8 @@ class CohortPhasesTable
                     ->label('Jalon / Phase')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->description(fn ($record): ?string => $record->program_phase_id === null ? 'Non lié à une phase du programme (personnalisé ou ancien jalon)' : null),
 
                 TextColumn::make('cohort.name')
                     ->label('Cohorte')

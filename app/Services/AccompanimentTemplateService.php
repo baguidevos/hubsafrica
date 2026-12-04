@@ -110,6 +110,7 @@ class AccompanimentTemplateService
         Program $program,
         ?Cohort $cohort = null,
         AccompanimentTemplateApplyMode $mode = AccompanimentTemplateApplyMode::MERGE,
+        bool $syncCohorts = true,
     ): array {
         if (str_starts_with($templateKey, self::CUSTOM_PREFIX)) {
             $templateId = (int) substr($templateKey, strlen(self::CUSTOM_PREFIX));
@@ -122,7 +123,7 @@ class AccompanimentTemplateService
                 throw new InvalidArgumentException("Le modèle d'accompagnement personnalisé [{$templateId}] est introuvable ou inaccessible.");
             }
 
-            return $this->applyCustomTemplate($customTemplate, $sae, $program, $cohort, $mode);
+            return $this->applyCustomTemplate($customTemplate, $sae, $program, $cohort, $mode, $syncCohorts);
         }
 
         $systemTemplate = $this->get($templateKey);
@@ -131,12 +132,16 @@ class AccompanimentTemplateService
             throw new InvalidArgumentException("Le modèle d'accompagnement [{$templateKey}] n'est pas enregistré.");
         }
 
-        return DB::transaction(function () use ($systemTemplate, $sae, $program, $cohort, $mode): array {
+        return DB::transaction(function () use ($systemTemplate, $sae, $program, $cohort, $mode, $syncCohorts): array {
             if ($mode === AccompanimentTemplateApplyMode::REPLACE) {
                 $this->clearProgramPathway($program);
             }
 
-            return $systemTemplate->apply($sae, $program, $cohort);
+            $summary = $systemTemplate->apply($sae, $program, null);
+
+            $this->syncProgramCohorts($program, $cohort, $mode, $syncCohorts);
+
+            return $summary;
         });
     }
 
@@ -191,6 +196,7 @@ class AccompanimentTemplateService
         Program $sourceProgram,
         Program $targetProgram,
         AccompanimentTemplateApplyMode $mode = AccompanimentTemplateApplyMode::MERGE,
+        bool $syncCohorts = true,
     ): array {
         if ((int) $sourceProgram->id === (int) $targetProgram->id) {
             throw new InvalidArgumentException('Le programme source et le programme cible doivent être différents.');
@@ -202,7 +208,7 @@ class AccompanimentTemplateService
 
         $sourceProgram->loadMissing(['phases', 'deliverableDefinitions.phase', 'evaluationCriteria']);
 
-        return DB::transaction(function () use ($sourceProgram, $targetProgram, $mode): array {
+        return DB::transaction(function () use ($sourceProgram, $targetProgram, $mode, $syncCohorts): array {
             if ($mode === AccompanimentTemplateApplyMode::REPLACE) {
                 $this->clearProgramPathway($targetProgram);
             }
@@ -291,6 +297,8 @@ class AccompanimentTemplateService
 
                 $counts['criteria']++;
             }
+
+            $this->syncProgramCohorts($targetProgram, null, $mode, $syncCohorts);
 
             return $counts;
         });
@@ -613,8 +621,9 @@ class AccompanimentTemplateService
         Program $program,
         ?Cohort $cohort,
         AccompanimentTemplateApplyMode $mode,
+        bool $syncCohorts = true,
     ): array {
-        return DB::transaction(function () use ($template, $sae, $program, $cohort, $mode): array {
+        return DB::transaction(function () use ($template, $sae, $program, $cohort, $mode, $syncCohorts): array {
             if ($mode === AccompanimentTemplateApplyMode::REPLACE) {
                 $this->clearProgramPathway($program);
             }
@@ -648,9 +657,7 @@ class AccompanimentTemplateService
                 $counts['phases']++;
             }
 
-            if ($cohort) {
-                $cohort->syncPhasesFromProgram();
-            }
+            $this->syncProgramCohorts($program, $cohort, $mode, $syncCohorts);
 
             foreach ($template->deliverables as $templateDeliverable) {
                 $targetTypeValue = $templateDeliverable->target_type instanceof DeliverableTarget
@@ -710,6 +717,29 @@ class AccompanimentTemplateService
             }
 
             return $counts;
+        });
+    }
+
+    protected function syncProgramCohorts(
+        Program $program,
+        ?Cohort $cohort,
+        AccompanimentTemplateApplyMode $mode,
+        bool $syncCohorts,
+    ): void {
+        $replaceOrphans = $mode === AccompanimentTemplateApplyMode::REPLACE;
+
+        if ($cohort) {
+            $cohort->syncPhasesFromProgram($replaceOrphans);
+
+            return;
+        }
+
+        if (! $syncCohorts) {
+            return;
+        }
+
+        $program->cohorts()->get()->each(function (Cohort $existingCohort) use ($replaceOrphans): void {
+            $existingCohort->syncPhasesFromProgram($replaceOrphans);
         });
     }
 

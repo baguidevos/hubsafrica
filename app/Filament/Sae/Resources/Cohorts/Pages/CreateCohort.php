@@ -15,11 +15,16 @@ class CreateCohort extends CreateRecord
         return $this->getResource()::getUrl('edit', ['record' => $this->record]);
     }
 
+    protected function afterCreate(): void
+    {
+        $this->record->syncPhasesFromProgram();
+    }
+
     protected function getCreatedNotification(): ?Notification
     {
         return Notification::make()
             ->title('Cohorte créée avec succès !')
-            ->body('Vous pouvez maintenant synchroniser et ajuster les jalons réels de la promotion dans l\'onglet « Jalons réels & Calendrier » ci-dessus.')
+            ->body('Les jalons du programme ont été automatiquement synchronisés. Vous pouvez ajuster leurs dates dans l\'onglet « Jalons réels & Calendrier ».')
             ->success();
     }
 }

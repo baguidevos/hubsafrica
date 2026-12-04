@@ -113,13 +113,19 @@ class Cohort extends Model
     /**
      * Synchronise et instancie les phases du programme pour cette cohorte.
      * Calcule automatiquement les dates prévisionnelles si start_date est renseignée.
-     * Méthode idempotente.
+     * Met à jour les jalons existants par position sans écraser leur statut d'avancement.
      */
-    public function syncPhasesFromProgram(): void
+    public function syncPhasesFromProgram(bool $replaceOrphans = false): void
     {
-        $currentDate = $this->start_date ? $this->start_date->copy() : null;
+        if (! $this->program) {
+            return;
+        }
 
-        foreach ($this->program->phases as $programPhase) {
+        $programPhases = $this->program->phases()->orderBy('position')->get();
+        $currentDate = $this->start_date ? $this->start_date->copy() : null;
+        $validPositions = [];
+
+        foreach ($programPhases as $programPhase) {
             $startsOn = $currentDate ? $currentDate->copy() : null;
             $endsOn = null;
 
@@ -128,17 +134,38 @@ class Cohort extends Model
                 $currentDate = $endsOn->copy()->addDay();
             }
 
-            $this->phases()->firstOrCreate(
-                ['program_phase_id' => $programPhase->id],
-                [
-                    'sae_id' => $this->sae_id,
+            $validPositions[] = $programPhase->position;
+
+            $existingPhase = $this->phases()
+                ->where('position', $programPhase->position)
+                ->first();
+
+            if ($existingPhase) {
+                $existingPhase->update([
+                    'program_phase_id' => $programPhase->id,
                     'name' => $programPhase->name,
-                    'position' => $programPhase->position,
                     'starts_on' => $startsOn,
                     'ends_on' => $endsOn,
-                    'status' => ProgramPhaseStatus::A_VENIR,
-                ]
-            );
+                ]);
+
+                continue;
+            }
+
+            $this->phases()->create([
+                'sae_id' => $this->sae_id,
+                'program_phase_id' => $programPhase->id,
+                'name' => $programPhase->name,
+                'position' => $programPhase->position,
+                'starts_on' => $startsOn,
+                'ends_on' => $endsOn,
+                'status' => ProgramPhaseStatus::A_VENIR,
+            ]);
+        }
+
+        if ($replaceOrphans) {
+            $this->phases()
+                ->when($validPositions !== [], fn ($query) => $query->whereNotIn('position', $validPositions))
+                ->delete();
         }
     }
 }

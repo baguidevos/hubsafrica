@@ -2,6 +2,7 @@
 
 namespace App\Filament\Sae\Resources\Cohorts\Tables;
 
+use App\Enums\AccompanimentTemplateApplyMode;
 use App\Enums\CohortStatus;
 use App\Enums\EntrepreneurInvitationStatus;
 use App\Mail\EntrepreneurDirectInvitationMail;
@@ -16,6 +17,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -132,20 +134,26 @@ class CohortsTable
                     }),
                 ActionGroup::make([
                     Action::make('applyTemplate')
-                        ->label('Template')
+                        ->label('Appliquer un modèle')
                         ->icon('heroicon-o-sparkles')
                         ->color('emerald')
-                        ->tooltip('Déployer le pack méthodologique sur cette cohorte')
+                        ->tooltip('Déployer un modèle de parcours sur le programme et synchroniser cette cohorte')
                         ->slideOver()
-                        ->modalHeading(fn (Cohort $record) => "Appliquer un modèle d'accompagnement à {$record->name}")
-                        ->form([
+                        ->modalHeading(fn (Cohort $record): string => "Appliquer un modèle d'accompagnement à {$record->name}")
+                        ->form(fn (Cohort $record, AccompanimentTemplateService $service): array => [
                             Select::make('template_key')
-                                ->label('Modèle méthodologique')
-                                ->options(fn (AccompanimentTemplateService $service) => $service->asSelectOptions())
-                                ->default('cube-saei-kpital')
+                                ->label("Modèle d'accompagnement")
+                                ->options(fn (): array => $service->asSelectOptions(filament()->getTenant(), $record->program?->level_id))
+                                ->searchable()
+                                ->required(),
+
+                            Radio::make('apply_mode')
+                                ->label("Mode d'application sur le parcours existant")
+                                ->options(AccompanimentTemplateApplyMode::class)
+                                ->default(AccompanimentTemplateApplyMode::MERGE->value)
                                 ->required(),
                         ])
-                        ->action(function (Cohort $record, array $data, AccompanimentTemplateService $service) {
+                        ->action(function (Cohort $record, array $data, AccompanimentTemplateService $service): void {
                             $sae = filament()->getTenant();
                             $program = $record->program;
                             if (! $program) {
@@ -154,12 +162,13 @@ class CohortsTable
                                 return;
                             }
 
-                            $summary = $service->apply($data['template_key'], $sae, $program, $record);
+                            $mode = AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null);
+                            $summary = $service->apply($data['template_key'], $sae, $program, $record, $mode);
 
                             Notification::make()
                                 ->title('Modèle méthodologique appliqué !')
                                 ->success()
-                                ->body("Cohorte {$record->name} synchronisée : {$summary['phases']} phases et {$summary['startup_deliverables']} livrables générés.")
+                                ->body("Cohorte {$record->name} synchronisée : {$summary['phases']} phase(s), {$summary['startup_deliverables']} livrable(s) startup, {$summary['programme_deliverables']} livrable(s) SAEI, {$summary['criteria']} critère(s).")
                                 ->send();
                         }),
                     Action::make('exportAttendanceMatrix')

@@ -2,7 +2,9 @@
 
 namespace App\Filament\Sae\Pages;
 
+use App\Enums\AccompanimentTemplateApplyMode;
 use App\Enums\CohortStatus;
+use App\Models\AccompanimentTemplate;
 use App\Models\Cohort;
 use App\Models\Program;
 use App\Services\AccompanimentTemplateService;
@@ -15,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Collection;
 
 class AccompanimentTemplatesPage extends Page
 {
@@ -33,6 +36,21 @@ class AccompanimentTemplatesPage extends Page
     public function getTemplatesProperty(AccompanimentTemplateService $service): array
     {
         return $service->all();
+    }
+
+    /**
+     * @return Collection<int, AccompanimentTemplate>
+     */
+    public function getCustomTemplatesProperty(): Collection
+    {
+        $sae = filament()->getTenant();
+
+        return AccompanimentTemplate::query()
+            ->availableForSae($sae)
+            ->with(['level:id,name', 'sae:id,name', 'phases'])
+            ->withCount(['phases', 'deliverables', 'criteria'])
+            ->latest()
+            ->get();
     }
 
     public function deployAction(): Action
@@ -79,6 +97,13 @@ class AccompanimentTemplatesPage extends Page
                 DatePicker::make('cohort_start_date')
                     ->label('Date de lancement de la cohorte')
                     ->default(now()),
+
+                Radio::make('apply_mode')
+                    ->label("Mode d'application (si programme existant)")
+                    ->options(AccompanimentTemplateApplyMode::class)
+                    ->default(AccompanimentTemplateApplyMode::MERGE->value)
+                    ->visible(fn ($get) => $get('program_mode') === 'existing')
+                    ->required(fn ($get) => $get('program_mode') === 'existing'),
             ])
             ->action(function (array $data, AccompanimentTemplateService $service) {
                 $sae = filament()->getTenant();
@@ -104,12 +129,16 @@ class AccompanimentTemplatesPage extends Page
                     ]);
                 }
 
-                $summary = $service->apply($data['template_key'], $sae, $program, $cohort);
+                $mode = $data['program_mode'] === 'existing'
+                    ? AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null)
+                    : AccompanimentTemplateApplyMode::MERGE;
+
+                $summary = $service->apply($data['template_key'], $sae, $program, $cohort, $mode);
 
                 Notification::make()
                     ->title('Modèle méthodologique déployé avec succès !')
                     ->success()
-                    ->body("Généré pour {$program->name} : {$summary['phases']} phases, {$summary['startup_deliverables']} livrables startups, {$summary['programme_deliverables']} livrables SAEI.")
+                    ->body("Généré pour {$program->name} : {$summary['phases']} phase(s), {$summary['startup_deliverables']} livrable(s) startup, {$summary['programme_deliverables']} livrable(s) SAEI, {$summary['criteria']} critère(s).")
                     ->send();
             });
     }

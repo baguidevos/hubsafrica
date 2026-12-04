@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     @php
         $templates = $this->templates;
+        $customTemplates = $this->customTemplates;
     @endphp
 
     <div class="space-y-6">
@@ -21,6 +22,78 @@
                     sélection et indicateurs M&E sont générés et connectés au tableau de bord.
                 </p>
             </div>
+        </x-filament::section>
+
+        <!-- Modèles personnalisés de la SAE & Modèles publics du réseau -->
+        <x-filament::section>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-gray-950 dark:text-white">
+                        Vos Modèles de Parcours personnalisés (et modèles publics)
+                    </h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                        Créez, importez (JSON) ou déployez vos propres parcours par niveau (Pré-incubation, Incubation, Accélération…).
+                    </p>
+                </div>
+                <a href="{{ \App\Filament\Sae\Resources\AccompanimentTemplates\AccompanimentTemplateResource::getUrl('index') }}"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-primary-600 hover:bg-primary-500 transition shrink-0">
+                    <x-heroicon-m-rectangle-stack class="w-3.5 h-3.5" />
+                    <span>Gérer / Importer JSON</span>
+                </a>
+            </div>
+
+            @if($customTemplates->isEmpty())
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                    Aucun modèle personnalisé pour le moment. Utilisez <strong>Gérer / Importer JSON</strong> pour créer ou importer votre premier modèle de parcours.
+                </p>
+            @else
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    @foreach($customTemplates as $customTemplate)
+                        <div class="p-4 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-1.5">
+                                        <x-filament::badge color="primary">
+                                            {{ $customTemplate->level?->name ?? 'Transversal' }}
+                                        </x-filament::badge>
+                                        <x-filament::badge :color="$customTemplate->is_public ? 'success' : 'gray'">
+                                            {{ $customTemplate->is_public ? 'Public' : 'Privé SAE' }}
+                                        </x-filament::badge>
+                                    </div>
+                                    @if($customTemplate->duration_weeks)
+                                        <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            {{ $customTemplate->duration_weeks }} sem.
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h4 class="text-sm font-bold text-gray-950 dark:text-white">
+                                    {{ $customTemplate->name }}
+                                </h4>
+                                @if($customTemplate->subtitle)
+                                    <p class="text-xs text-gray-600 dark:text-gray-400">{{ $customTemplate->subtitle }}</p>
+                                @endif
+
+                                <div class="flex items-center gap-3 text-[11px] font-semibold text-gray-500 dark:text-gray-400 pt-1">
+                                    <span>{{ $customTemplate->phases_count }} phase(s)</span>
+                                    <span>•</span>
+                                    <span>{{ $customTemplate->deliverables_count }} livrable(s)</span>
+                                    <span>•</span>
+                                    <span>{{ $customTemplate->criteria_count }} critère(s)</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-200/70 dark:border-white/10">
+                                <x-filament::button
+                                    wire:click="mountAction('deploy', { template_key: '{{ $customTemplate->template_key }}', template_title: '{{ addslashes($customTemplate->name) }}' })"
+                                    color="primary" icon="heroicon-m-rocket-launch" size="sm" type="button">
+                                    Déployer ce modèle
+                                </x-filament::button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </x-filament::section>
 
         <!-- Grille des Modèles Disponibles -->

@@ -3,7 +3,9 @@
 use App\Enums\AccompanimentTemplateApplyMode;
 use App\Enums\DeliverableResponsibleRole;
 use App\Enums\DeliverableTarget;
+use App\Enums\ProgramPhaseStatus;
 use App\Models\AccompanimentTemplate;
+use App\Models\Cohort;
 use App\Models\DeliverableDefinition;
 use App\Models\EvaluationCriterion;
 use App\Models\Level;
@@ -383,4 +385,63 @@ test('apply mode resolver accepts both enum instances and string values', functi
         ->toBe(AccompanimentTemplateApplyMode::MERGE)
         ->and(AccompanimentTemplateApplyMode::resolve(null))
         ->toBe(AccompanimentTemplateApplyMode::MERGE);
+});
+
+test('replacing or merging a template cleanly resyncs existing cohort phases without duplicate position errors', function () {
+    $program = Program::create([
+        'sae_id' => $this->sae->id,
+        'level_id' => $this->preincubationLevel->id,
+        'name' => 'Programme Cohorte Active',
+        'status' => 'ACTIF',
+    ]);
+
+    ProgramPhase::create([
+        'sae_id' => $this->sae->id,
+        'program_id' => $program->id,
+        'position' => 1,
+        'name' => 'Ancienne Phase 1',
+        'duration_weeks' => 2,
+    ]);
+
+    ProgramPhase::create([
+        'sae_id' => $this->sae->id,
+        'program_id' => $program->id,
+        'position' => 2,
+        'name' => 'Ancienne Phase 2',
+        'duration_weeks' => 2,
+    ]);
+
+    ProgramPhase::create([
+        'sae_id' => $this->sae->id,
+        'program_id' => $program->id,
+        'position' => 3,
+        'name' => 'Ancienne Phase 3 Orpheline',
+        'duration_weeks' => 2,
+    ]);
+
+    $cohort = Cohort::create([
+        'sae_id' => $this->sae->id,
+        'program_id' => $program->id,
+        'name' => 'Promotion 2026',
+        'start_date' => now()->startOfDay(),
+    ]);
+
+    $cohort->syncPhasesFromProgram();
+
+    // Passe la phase 1 en EN_COURS pour vérifier que son statut est préservé
+    $cohort->phases()->where('position', 1)->update(['status' => ProgramPhaseStatus::EN_COURS]);
+
+    $template = createPreincubationTemplate($this->sae, $this->preincubationLevel);
+
+    // Applique le modèle (2 phases) en mode REPLACE : ne doit pas crasher sur unique(cohort_id, position)
+    $this->service->apply($template->template_key, $this->sae, $program, null, AccompanimentTemplateApplyMode::REPLACE);
+
+    $syncedPhases = $cohort->phases()->orderBy('position')->get();
+
+    expect($syncedPhases)->toHaveCount(2)
+        ->and($syncedPhases[0]->name)->toBe('Phase 1 : Idéation & Cadrage')
+        ->and($syncedPhases[0]->program_phase_id)->not->toBeNull()
+        ->and($syncedPhases[0]->status)->toBe(ProgramPhaseStatus::EN_COURS)
+        ->and($syncedPhases[1]->name)->toBe('Phase 2 : Validation MVP')
+        ->and($syncedPhases[1]->program_phase_id)->not->toBeNull();
 });
