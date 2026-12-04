@@ -48,7 +48,7 @@ class ListPrograms extends ListRecords
 
                     TextInput::make('program_name')
                         ->label('Intitulé du nouveau programme')
-                        ->placeholder('Ex: Startup Loop Togo 2026')
+                        ->placeholder('Ex: SML turn Togo 2026')
                         ->visible(fn ($get) => $get('program_mode') === 'new')
                         ->required(fn ($get) => $get('program_mode') === 'new'),
 

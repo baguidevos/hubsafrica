@@ -80,7 +80,7 @@ class AccompanimentTemplatesPage extends Page
 
                 TextInput::make('program_name')
                     ->label('Intitulé du programme')
-                    ->placeholder('Ex: Startup Loop Togo 2026-2027')
+                    ->placeholder('Ex: SML turn Togo 2026-2027')
                     ->visible(fn ($get) => $get('program_mode') === 'new')
                     ->required(fn ($get) => $get('program_mode') === 'new'),
 

@@ -190,8 +190,7 @@
                     <x-heroicon-m-check-badge class="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>
                         <strong class="text-gray-900 dark:text-white">2 Méthodologies Officielles Actives :</strong>
-                        <strong>Startup Loop</strong> ( / GIZ) et <strong>Méthodologie CUBE</strong> (SAEI CUBE &amp;
-                        KPITAL INVEST).
+                     
                     </span>
                 </div>
                 <div class="inline-flex items-center gap-1.5 text-[11px] text-gray-400 dark:text-gray-500">
