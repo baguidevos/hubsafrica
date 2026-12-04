@@ -12,6 +12,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -78,9 +79,11 @@ class CohortPhasesRelationManager extends RelationManager
                     ->default('Non planifiée')
                     ->sortable(),
 
-                TextColumn::make('status')
+                SelectColumn::make('status')
                     ->label('État')
-                    ->badge(),
+                    ->options(ProgramPhaseStatus::class)
+                    ->selectablePlaceholder(false)
+                    ->sortable(),
             ])
             ->headerActions([
                 Action::make('syncFromProgram')
