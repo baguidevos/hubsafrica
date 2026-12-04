@@ -16,6 +16,7 @@ use App\Http\Controllers\Public\ProgramPublicController;
 use App\Http\Controllers\Public\StructurePublicController;
 use App\Http\Controllers\Sae\ReportPrintController;
 use App\Http\Controllers\UnifiedInvitationController;
+use App\Http\Controllers\UserGuidePdfController;
 use App\Models\Document;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -112,6 +113,16 @@ Route::get('/comptes-test', [DevLoginController::class, 'index'])->name('dev.com
 Route::get('/demo', [DevLoginController::class, 'index'])->name('dev.demo');
 Route::get('/demo/login', [DevLoginController::class, 'login'])->name('dev.login');
 Route::get('/demo/logout', [DevLoginController::class, 'logout'])->name('dev.logout');
+
+// Guides Utilisateur PDF (lecture intégrée et téléchargement)
+Route::middleware(['auth'])->prefix('guides-utilisateur')->name('user-guides.')->group(function () {
+    Route::get('/{panel}/apercu', [UserGuidePdfController::class, 'preview'])
+        ->where('panel', '[a-z0-9-]+')
+        ->name('preview');
+    Route::get('/{panel}/telecharger', [UserGuidePdfController::class, 'download'])
+        ->where('panel', '[a-z0-9-]+')
+        ->name('download');
+});
 
 // Édition & Exportation des Rapports Institutionnels SAE (Impression haute fidélité, HTML autonome & CSV)
 Route::middleware(['auth'])->prefix('sae/{tenant:slug}/rapports')->name('sae.reports.')->group(function () {

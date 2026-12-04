@@ -2,10 +2,13 @@
 
 namespace App\Filament\Sae\Pages;
 
+use App\Filament\Concerns\InteractsWithUserGuide;
 use Filament\Pages\Page;
 
 class GuidePage extends Page
 {
+    use InteractsWithUserGuide;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Pilotage';
 
     protected static ?string $navigationLabel = 'Guide d\'utilisation SAE';

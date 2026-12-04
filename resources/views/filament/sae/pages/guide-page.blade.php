@@ -1,5 +1,214 @@
 <x-filament-panels::page>
-    <div class="space-y-8 pb-12">
+    <div
+        x-data="{
+            activeTab: @js($hasPdfGuide ? 'pdf' : 'memo'),
+            isFullscreen: false,
+            toggleFullscreen() {
+                const container = this.$refs.pdfViewerShell;
+                if (! container) {
+                    return;
+                }
+
+                if (document.fullscreenElement === container) {
+                    document.exitFullscreen().catch(() => {
+                        this.isFullscreen = false;
+                    });
+
+                    return;
+                }
+
+                if (container.requestFullscreen) {
+                    container.requestFullscreen()
+                        .then(() => {
+                            this.isFullscreen = true;
+                        })
+                        .catch(() => {
+                            this.isFullscreen = ! this.isFullscreen;
+                        });
+
+                    return;
+                }
+
+                this.isFullscreen = ! this.isFullscreen;
+            },
+            exitFullscreen() {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen().catch(() => {});
+                }
+                this.isFullscreen = false;
+            },
+        }"
+        x-on:fullscreenchange.document="isFullscreen = (document.fullscreenElement === $refs.pdfViewerShell)"
+        x-on:keydown.escape.window="if (isFullscreen) { exitFullscreen(); }"
+        class="space-y-6 pb-12"
+    >
+        @if ($hasPdfGuide && $guide)
+            {{-- Navigation par onglets : Guide PDF complet / Mémo rapide --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-2 shadow-xs dark:border-white/10 dark:bg-gray-900">
+                <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Modes de lecture du guide">
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="activeTab === 'pdf'"
+                        x-on:click="activeTab = 'pdf'"
+                        :class="activeTab === 'pdf'
+                            ? 'bg-teal-600 text-white shadow-xs dark:bg-teal-500'
+                            : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5'"
+                        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer"
+                    >
+                        <x-heroicon-o-document-text class="h-4 w-4 shrink-0" />
+                        <span>Guide PDF complet</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="activeTab === 'memo'"
+                        x-on:click="activeTab = 'memo'"
+                        :class="activeTab === 'memo'
+                            ? 'bg-teal-600 text-white shadow-xs dark:bg-teal-500'
+                            : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5'"
+                        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer"
+                    >
+                        <x-heroicon-o-book-open class="h-4 w-4 shrink-0" />
+                        <span>Mémo rapide</span>
+                    </button>
+                </div>
+
+                @if ($guide['formatted_size'])
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600 dark:bg-white/5 dark:text-gray-300">
+                        <x-heroicon-o-document-arrow-down class="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        <span>Format PDF &middot; {{ $guide['formatted_size'] }}</span>
+                    </span>
+                @endif
+            </div>
+
+            {{-- Onglet 1 : Lecteur PDF intégré --}}
+            <div
+                x-show="activeTab === 'pdf'"
+                x-cloak
+                x-ref="pdfViewerShell"
+                :class="isFullscreen ? 'fixed inset-0 z-50 flex flex-col bg-gray-50 p-4 dark:bg-gray-950' : 'space-y-4'"
+            >
+                {{-- Barre d'actions du lecteur PDF --}}
+                <div class="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-gray-900">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-600/10 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                            <x-heroicon-o-document-text class="h-5 w-5" />
+                        </div>
+                        <div class="space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-base font-bold text-gray-950 dark:text-white">
+                                    {{ $guide['title'] }}
+                                </h2>
+                                @if ($guide['formatted_size'])
+                                    <span class="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700 ring-1 ring-inset ring-teal-600/20 dark:bg-teal-950/60 dark:text-teal-300 dark:ring-teal-500/30">
+                                        {{ $guide['formatted_size'] }}
+                                    </span>
+                                @endif
+                            </div>
+                            <p class="text-xs text-gray-600 dark:text-gray-400">
+                                {{ $guide['subtitle'] }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <a
+                            href="{{ $guide['download_url'] }}"
+                            download="{{ $guide['download_filename'] }}"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:bg-teal-500 dark:hover:bg-teal-400 dark:text-gray-950"
+                        >
+                            <x-heroicon-o-arrow-down-tray class="h-4 w-4 shrink-0" />
+                            <span>Télécharger le PDF</span>
+                        </a>
+
+                        <button
+                            type="button"
+                            x-on:click="toggleFullscreen()"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-xs transition hover:bg-gray-50 cursor-pointer dark:border-white/15 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        >
+                            <x-heroicon-o-arrows-pointing-out x-show="! isFullscreen" class="h-4 w-4 shrink-0" />
+                            <x-heroicon-o-arrows-pointing-in x-show="isFullscreen" x-cloak class="h-4 w-4 shrink-0" />
+                            <span x-text="isFullscreen ? 'Quitter le plein écran' : 'Plein écran'">Plein écran</span>
+                        </button>
+
+                        <a
+                            href="{{ $guide['preview_url'] }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-xs transition hover:bg-gray-50 dark:border-white/15 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        >
+                            <x-heroicon-o-arrow-top-right-on-square class="h-4 w-4 shrink-0" />
+                            <span>Ouvrir dans un nouvel onglet</span>
+                        </a>
+                    </div>
+                </div>
+
+                {{-- Lecteur PDF intégré --}}
+                <div :class="isFullscreen ? 'mt-3 flex-1 min-h-0' : 'space-y-3'">
+                    <iframe
+                        src="{{ $guide['preview_url'] }}#view=FitH"
+                        title="{{ $guide['title'] }}"
+                        :class="isFullscreen ? 'h-full w-full' : 'h-[78vh] min-h-[640px] w-full'"
+                        class="rounded-xl border border-gray-200 bg-gray-100 shadow-sm dark:border-white/10 dark:bg-gray-950"
+                        loading="lazy"
+                    ></iframe>
+
+                    {{-- Secours pour navigateurs mobiles ne prenant pas en charge l'aperçu PDF intégré --}}
+                    <div
+                        x-show="! isFullscreen"
+                        class="flex flex-col gap-2 rounded-xl border border-gray-200/80 bg-gray-50 px-4 py-3 text-xs text-gray-600 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
+                    >
+                        <div class="flex items-center gap-2">
+                            <x-heroicon-o-device-phone-mobile class="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
+                            <span>
+                                L'aperçu intégré ne s'affiche pas correctement sur votre navigateur ou appareil mobile ?
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 shrink-0 font-semibold">
+                            <a
+                                href="{{ $guide['preview_url'] }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-teal-700 underline decoration-teal-500/40 underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+                            >
+                                Ouvrir le PDF directement
+                            </a>
+                            <a
+                                href="{{ $guide['download_url'] }}"
+                                download="{{ $guide['download_filename'] }}"
+                                class="text-teal-700 underline decoration-teal-500/40 underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+                            >
+                                Télécharger ({{ $guide['formatted_size'] ?? 'PDF' }})
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @else
+            {{-- Encart discret lorsque le guide PDF du panel n'est pas encore disponible --}}
+            <div class="flex items-start gap-3 rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 text-sm text-amber-900 dark:border-amber-500/20 dark:bg-amber-950/30 dark:text-amber-200">
+                <x-heroicon-o-information-circle class="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div class="space-y-0.5">
+                    <p class="font-semibold">
+                        Version PDF complète bientôt disponible pour cet espace
+                    </p>
+                    <p class="text-xs text-amber-800/90 dark:text-amber-300/90">
+                        Le manuel illustré au format PDF est en cours de finalisation pour votre profil. En attendant, consultez le mémo interactif complet ci-dessous.
+                    </p>
+                </div>
+            </div>
+        @endif
+
+        {{-- Onglet 2 (ou vue directe si pas de PDF) : Mémo rapide interactif --}}
+        <div
+            @if ($hasPdfGuide)
+                x-show="activeTab === 'memo'"
+                x-cloak
+            @endif
+            class="space-y-8"
+        >
         {{-- En-tête / Hero Banner --}}
         <div
             class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-8 text-white shadow-lg">
@@ -14,8 +223,7 @@
                 </h1>
                 <p class="text-base text-teal-100/90 leading-relaxed">
                     Ce guide interactif détaille l'organisation par <strong>Clusters</strong> de la plateforme,
-                    l'intégration des <strong>Templates Méthodologiques ( / Startup Loop &amp; SAEI CUBE / KPITAL
-                        INVEST)</strong> et le <strong>Dispositif M&E de Suivi Opérationnel</strong>. Suivez le cas
+                    l'intégration des <strong>Templates Méthodologiques et le <strong>Dispositif M&E de Suivi Opérationnel</strong>. Suivez le cas
                     pratique complet d'un accompagnement de A à Z avec la startup <strong>BioAgri Tech</strong>, depuis
                     l'appel à projets jusqu'à la mesure d'impact final et la restitution aux bailleurs.
                 </p>
@@ -157,7 +365,7 @@
                             Accompagnement &amp; Mentorat
                         </div>
                         <ul class="mt-3 space-y-1.5 text-xs text-teal-900 dark:text-teal-300">
-                            <li>• <strong>Templates :</strong> Modèles / Startup Loop</li>
+                            <li>• <strong>Templates :</strong> Modèles</li>
                             <li>• <strong>Séances &amp; Ateliers :</strong> Émargements hybrides</li>
                             <li>• <strong>Coachs &amp; Mentors :</strong> Annuaire &amp; charge</li>
                             <li>• <strong>Livrables :</strong> Référentiel &amp; Dépôts GED</li>
@@ -233,7 +441,7 @@
                         </h2>
                         <p class="text-xs text-gray-500 dark:text-gray-400">
                             Scénario réel d'une startup incubée du premier jour jusqu'au bilan d'impact final avec la
-                            méthodologie &amp; Startup Loop.
+                            méthodologie &amp; X.
                         </p>
                     </div>
                 </div>
@@ -374,7 +582,7 @@
                         <li><strong>Choix Obligatoire du Modèle de Candidature :</strong> Sélectionner le formulaire de
                             candidature requis (le <em>« Dossier Standardisé Hubs Africa »</em> à 13 champs communs, ou
                             un template sur-mesure créé par votre structure).</li>
-                        <li><strong>Application du Template Méthodologique ( / Startup Loop) :</strong> Depuis la page
+                        <li><strong>Application du Template Méthodologique ( X ou Y) :</strong> Depuis la page
                             <em>Accompagnement &gt; Templates d'accompagnement</em> ou depuis l'action en en-tête du
                             Tableau de Bord M&amp;E, appliquer le modèle d'incubation :
                             <ul class="list-disc list-inside pl-4 text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
@@ -1086,8 +1294,8 @@
                             Templates Méthodologiques ( &amp; CUBE)
                         </h4>
                         <ul class="space-y-1.5 text-gray-600 dark:text-gray-300">
-                            <li>• <strong>Catalogue prêt à l'emploi :</strong> Modèles <em>Startup Loop </em> (6 phases,
-                                18 livrables startups, 14 livrables SAEI) et <em>Méthodologie CUBE / KPITAL INVEST</em>
+                            <li>• <strong>Catalogue prêt à l'emploi :</strong> Modèles <em>X </em> (6 phases,
+                                18 livrables startups, 14 livrables SAEI) et <em>Méthodologie Y</em>
                                 (6 phases, diagnostic PAS, Business Model 17 étapes, conformité OHADA, 24 livrables
                                 startups, 15 livrables SAEI, Virtual Data Room).</li>
                             <li>• <strong>Déploiement 1-clic :</strong> Action pour instancier automatiquement toutes
@@ -1288,5 +1496,6 @@
                 votre SAE ou le support technique Hubs Africa.
             </div>
         </x-filament::section>
+        </div>
     </div>
 </x-filament-panels::page>

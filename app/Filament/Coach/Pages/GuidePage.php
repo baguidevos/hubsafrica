@@ -2,10 +2,13 @@
 
 namespace App\Filament\Coach\Pages;
 
+use App\Filament\Concerns\InteractsWithUserGuide;
 use Filament\Pages\Page;
 
 class GuidePage extends Page
 {
+    use InteractsWithUserGuide;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Aide';
 
     protected static ?string $navigationLabel = 'Guide d\'utilisation';
