@@ -1,4 +1,4 @@
-@props(['withFilament' => false])
+@props(['withFilament' => false, 'flushFooter' => false])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
 
@@ -477,12 +477,12 @@
     </nav>
 
     {{-- 3. Corps de Page Dynamique --}}
-    <main class="flex-grow">
+    <main class="grow">
         {{ $slot }}
     </main>
 
     {{-- 4. Footer Institutionnel & Partenaires --}}
-    <footer class="bg-slate-950 text-slate-400 border-t border-slate-800 pt-16 pb-12 mt-20">
+    <footer class="bg-slate-950 text-slate-400 border-t border-slate-800 pt-16 pb-12 {{ $flushFooter ? 'mt-0' : 'mt-20' }}">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
 
             {{-- En-tête Footer avec Partenaires Institutionnels --}}
