@@ -11,11 +11,14 @@ use App\Models\AccompanimentTemplate;
 use App\Models\Cohort;
 use App\Models\DeliverableDefinition;
 use App\Models\EvaluationCriterion;
+use App\Models\Level;
 use App\Models\Program;
 use App\Models\ProgramPhase;
 use App\Models\Sae;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
+use JsonException;
 
 class AccompanimentTemplateService
 {
@@ -356,6 +359,249 @@ class AccompanimentTemplateService
 
             return $template->load(['phases', 'deliverables', 'criteria']);
         });
+    }
+
+    /**
+     * Exporte un modèle d'accompagnement en tableau structuré prêt à sérialiser en JSON.
+     *
+     * @return array<string, mixed>
+     */
+    public function exportToArray(AccompanimentTemplate $template): array
+    {
+        $template->loadMissing(['level:id,name', 'phases', 'deliverables', 'criteria']);
+
+        return [
+            'schema_version' => 1,
+            'name' => $template->name,
+            'subtitle' => $template->subtitle,
+            'description' => $template->description,
+            'badge' => $template->badge,
+            'level_name' => $template->level?->name,
+            'duration_weeks' => $template->duration_weeks,
+            'is_public' => (bool) $template->is_public,
+            'phases' => $template->phases->map(fn ($phase): array => [
+                'position' => $phase->position,
+                'name' => $phase->name,
+                'duration_weeks' => $phase->duration_weeks,
+                'description' => $phase->description,
+                'objectives' => $phase->objectives,
+                'passing_criteria' => $phase->passing_criteria,
+            ])->values()->all(),
+            'deliverables' => $template->deliverables->map(fn ($deliverable): array => [
+                'phase_position' => $deliverable->phase_position,
+                'sequence_order' => $deliverable->sequence_order,
+                'name' => $deliverable->name,
+                'target_type' => $deliverable->target_type instanceof DeliverableTarget
+                    ? $deliverable->target_type->value
+                    : (string) $deliverable->target_type,
+                'responsible_role' => $deliverable->responsible_role instanceof DeliverableResponsibleRole
+                    ? $deliverable->responsible_role->value
+                    : (string) $deliverable->responsible_role,
+                'description' => $deliverable->description,
+                'instructions' => $deliverable->instructions,
+                'is_required' => (bool) $deliverable->is_required,
+                'max_score' => $deliverable->max_score,
+                'passing_score' => $deliverable->passing_score,
+                'max_attempts' => $deliverable->max_attempts,
+            ])->values()->all(),
+            'criteria' => $template->criteria->map(fn ($criterion): array => [
+                'position' => $criterion->position,
+                'name' => $criterion->name,
+                'description' => $criterion->description,
+                'weight' => $criterion->weight,
+                'max_score' => $criterion->max_score,
+            ])->values()->all(),
+        ];
+    }
+
+    public function exportToJson(AccompanimentTemplate $template): string
+    {
+        return json_encode(
+            $this->exportToArray($template),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        );
+    }
+
+    public function importFromJson(
+        Sae $sae,
+        string $jsonContent,
+        ?int $overrideLevelId = null,
+        ?bool $overrideIsPublic = null,
+    ): AccompanimentTemplate {
+        if (blank($jsonContent)) {
+            throw new InvalidArgumentException('Le contenu JSON est vide.');
+        }
+
+        try {
+            $decoded = json_decode($jsonContent, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            throw new InvalidArgumentException("JSON invalide : {$exception->getMessage()}", previous: $exception);
+        }
+
+        if (! is_array($decoded)) {
+            throw new InvalidArgumentException('Le JSON doit représenter un objet modèle valide.');
+        }
+
+        return $this->importFromArray($sae, $decoded, $overrideLevelId, $overrideIsPublic);
+    }
+
+    /**
+     * Importe un modèle d'accompagnement depuis un tableau structuré.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function importFromArray(
+        Sae $sae,
+        array $payload,
+        ?int $overrideLevelId = null,
+        ?bool $overrideIsPublic = null,
+    ): AccompanimentTemplate {
+        $name = isset($payload['name']) && is_string($payload['name']) ? trim($payload['name']) : '';
+
+        if ($name === '') {
+            throw new InvalidArgumentException('Le champ obligatoire "name" est manquant ou vide dans le JSON.');
+        }
+
+        $phases = $payload['phases'] ?? [];
+        $deliverables = $payload['deliverables'] ?? [];
+        $criteria = $payload['criteria'] ?? [];
+
+        if (! is_array($phases) || ! is_array($deliverables) || ! is_array($criteria)) {
+            throw new InvalidArgumentException('Les champs "phases", "deliverables" et "criteria" doivent être des listes JSON.');
+        }
+
+        $resolvedLevelId = $overrideLevelId ?? $this->resolveLevelIdByName($sae, is_string($payload['level_name'] ?? null) ? $payload['level_name'] : null);
+        $isPublic = $overrideIsPublic ?? false;
+
+        return DB::transaction(function () use ($sae, $payload, $name, $phases, $deliverables, $criteria, $resolvedLevelId, $isPublic): AccompanimentTemplate {
+            $template = AccompanimentTemplate::create([
+                'sae_id' => $sae->id,
+                'level_id' => $resolvedLevelId,
+                'name' => $name,
+                'subtitle' => is_string($payload['subtitle'] ?? null) ? $payload['subtitle'] : null,
+                'description' => is_string($payload['description'] ?? null) ? $payload['description'] : null,
+                'badge' => is_string($payload['badge'] ?? null) ? $payload['badge'] : null,
+                'duration_weeks' => isset($payload['duration_weeks']) && is_numeric($payload['duration_weeks'])
+                    ? max(1, (int) $payload['duration_weeks'])
+                    : null,
+                'is_active' => true,
+                'is_public' => $isPublic,
+            ]);
+
+            foreach (array_values($phases) as $index => $phaseData) {
+                if (! is_array($phaseData)) {
+                    continue;
+                }
+
+                $phaseName = isset($phaseData['name']) && is_string($phaseData['name']) ? trim($phaseData['name']) : '';
+                if ($phaseName === '') {
+                    continue;
+                }
+
+                $template->phases()->create([
+                    'position' => isset($phaseData['position']) && is_numeric($phaseData['position'])
+                        ? max(1, (int) $phaseData['position'])
+                        : $index + 1,
+                    'name' => $phaseName,
+                    'duration_weeks' => isset($phaseData['duration_weeks']) && is_numeric($phaseData['duration_weeks'])
+                        ? max(1, (int) $phaseData['duration_weeks'])
+                        : null,
+                    'description' => is_string($phaseData['description'] ?? null) ? $phaseData['description'] : null,
+                    'objectives' => is_string($phaseData['objectives'] ?? null) ? $phaseData['objectives'] : null,
+                    'passing_criteria' => is_string($phaseData['passing_criteria'] ?? null) ? $phaseData['passing_criteria'] : null,
+                ]);
+            }
+
+            foreach (array_values($deliverables) as $index => $deliverableData) {
+                if (! is_array($deliverableData)) {
+                    continue;
+                }
+
+                $deliverableName = isset($deliverableData['name']) && is_string($deliverableData['name']) ? trim($deliverableData['name']) : '';
+                if ($deliverableName === '') {
+                    continue;
+                }
+
+                $targetType = DeliverableTarget::tryFrom((string) ($deliverableData['target_type'] ?? ''))
+                    ?? DeliverableTarget::STARTUP;
+
+                $responsibleRole = DeliverableResponsibleRole::tryFrom((string) ($deliverableData['responsible_role'] ?? ''))
+                    ?? DeliverableResponsibleRole::FONDATEUR;
+
+                $template->deliverables()->create([
+                    'phase_position' => isset($deliverableData['phase_position']) && is_numeric($deliverableData['phase_position'])
+                        ? max(1, (int) $deliverableData['phase_position'])
+                        : null,
+                    'sequence_order' => isset($deliverableData['sequence_order']) && is_numeric($deliverableData['sequence_order'])
+                        ? max(1, (int) $deliverableData['sequence_order'])
+                        : $index + 1,
+                    'name' => $deliverableName,
+                    'target_type' => $targetType,
+                    'responsible_role' => $responsibleRole,
+                    'description' => is_string($deliverableData['description'] ?? null) ? $deliverableData['description'] : null,
+                    'instructions' => is_string($deliverableData['instructions'] ?? null) ? $deliverableData['instructions'] : null,
+                    'is_required' => array_key_exists('is_required', $deliverableData) ? (bool) $deliverableData['is_required'] : true,
+                    'max_score' => isset($deliverableData['max_score']) && is_numeric($deliverableData['max_score'])
+                        ? max(1, (int) $deliverableData['max_score'])
+                        : 100,
+                    'passing_score' => isset($deliverableData['passing_score']) && is_numeric($deliverableData['passing_score'])
+                        ? max(0, (int) $deliverableData['passing_score'])
+                        : 70,
+                    'max_attempts' => isset($deliverableData['max_attempts']) && is_numeric($deliverableData['max_attempts'])
+                        ? max(1, (int) $deliverableData['max_attempts'])
+                        : null,
+                ]);
+            }
+
+            foreach (array_values($criteria) as $index => $criterionData) {
+                if (! is_array($criterionData)) {
+                    continue;
+                }
+
+                $criterionName = isset($criterionData['name']) && is_string($criterionData['name']) ? trim($criterionData['name']) : '';
+                if ($criterionName === '') {
+                    continue;
+                }
+
+                $template->criteria()->create([
+                    'position' => isset($criterionData['position']) && is_numeric($criterionData['position'])
+                        ? max(1, (int) $criterionData['position'])
+                        : $index + 1,
+                    'name' => $criterionName,
+                    'description' => is_string($criterionData['description'] ?? null) ? $criterionData['description'] : null,
+                    'weight' => isset($criterionData['weight']) && is_numeric($criterionData['weight'])
+                        ? max(1, (int) $criterionData['weight'])
+                        : 20,
+                    'max_score' => isset($criterionData['max_score']) && is_numeric($criterionData['max_score'])
+                        ? max(1, (int) $criterionData['max_score'])
+                        : 100,
+                ]);
+            }
+
+            return $template->load(['level', 'phases', 'deliverables', 'criteria']);
+        });
+    }
+
+    protected function resolveLevelIdByName(Sae $sae, ?string $levelName): ?int
+    {
+        if (blank($levelName)) {
+            return null;
+        }
+
+        $normalizedTarget = Str::of($levelName)->ascii()->lower()->replace(['-', '_', ' '], '')->toString();
+
+        $matchedLevel = Level::withoutGlobalScopes()
+            ->where('sae_id', $sae->id)
+            ->get(['id', 'name'])
+            ->first(function (Level $level) use ($normalizedTarget): bool {
+                $normalizedName = Str::of($level->name)->ascii()->lower()->replace(['-', '_', ' '], '')->toString();
+
+                return $normalizedName === $normalizedTarget
+                    || str_contains($normalizedName, $normalizedTarget)
+                    || str_contains($normalizedTarget, $normalizedName);
+            });
+
+        return $matchedLevel?->id;
     }
 
     /**

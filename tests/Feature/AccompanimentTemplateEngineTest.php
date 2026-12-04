@@ -323,3 +323,53 @@ test('system CUBE template isolates deliverables when applied to multiple progra
         ->and($programA->deliverableDefinitions()->count())->toBeGreaterThan(0)
         ->and($programB->deliverableDefinitions()->count())->toBe($programA->deliverableDefinitions()->count());
 });
+
+test('accompaniment templates can be exported to JSON and re-imported with level auto-matching', function () {
+    $original = createPreincubationTemplate($this->sae, $this->preincubationLevel, isPublic: true);
+
+    $json = $this->service->exportToJson($original);
+    $imported = $this->service->importFromJson($this->sae, $json);
+
+    expect($imported->id)->not->toBe($original->id)
+        ->and($imported->name)->toBe($original->name)
+        ->and($imported->level_id)->toBe($this->preincubationLevel->id)
+        ->and($imported->is_public)->toBeFalse()
+        ->and($imported->phases)->toHaveCount(2)
+        ->and($imported->deliverables)->toHaveCount(2)
+        ->and($imported->criteria)->toHaveCount(2);
+
+    expect(fn () => $this->service->importFromJson($this->sae, '{invalid-json'))
+        ->toThrow(InvalidArgumentException::class);
+
+    expect(fn () => $this->service->importFromJson($this->sae, json_encode(['phases' => []])))
+        ->toThrow(InvalidArgumentException::class);
+});
+
+test('the prepared Pre-Incubation CUBE JSON file imports cleanly and deploys onto a program', function () {
+    $jsonPath = database_path('data/templates/pre-incubation-cube.json');
+
+    expect(file_exists($jsonPath))->toBeTrue();
+
+    $template = $this->service->importFromJson($this->sae, file_get_contents($jsonPath));
+
+    expect($template->level_id)->toBe($this->preincubationLevel->id)
+        ->and($template->is_public)->toBeFalse()
+        ->and($template->duration_weeks)->toBe(12)
+        ->and($template->phases)->toHaveCount(7)
+        ->and($template->deliverables)->toHaveCount(26)
+        ->and($template->criteria)->toHaveCount(4);
+
+    $program = Program::create([
+        'sae_id' => $this->sae->id,
+        'level_id' => $this->preincubationLevel->id,
+        'name' => 'Pré-Incubation CUBE 2026',
+        'status' => 'ACTIF',
+    ]);
+
+    $summary = $this->service->apply($template->template_key, $this->sae, $program);
+
+    expect($summary['phases'])->toBe(7)
+        ->and($summary['startup_deliverables'] + $summary['programme_deliverables'])->toBe(26)
+        ->and($summary['criteria'])->toBe(4)
+        ->and($program->deliverableDefinitions()->whereNull('program_phase_id')->count())->toBe(0);
+});

@@ -20,6 +20,7 @@ use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AccompanimentTemplatesTable
 {
@@ -158,6 +159,22 @@ class AccompanimentTemplatesTable
                             ->success()
                             ->body("Déployé sur {$totals['programs']} programme(s) : {$totals['phases']} phase(s), {$totals['startup_deliverables']} livrable(s) startup, {$totals['programme_deliverables']} livrable(s) SAEI, {$totals['criteria']} critère(s).")
                             ->send();
+                    }),
+                Action::make('exportJson')
+                    ->label('Exporter JSON')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('gray')
+                    ->action(function (AccompanimentTemplate $record, AccompanimentTemplateService $service): StreamedResponse {
+                        $json = $service->exportToJson($record);
+                        $filename = ($record->slug ?: 'modele-accompagnement').'.json';
+
+                        return response()->streamDownload(
+                            static function () use ($json): void {
+                                echo $json;
+                            },
+                            $filename,
+                            ['Content-Type' => 'application/json; charset=UTF-8']
+                        );
                     }),
                 EditAction::make(),
                 DeleteAction::make(),
