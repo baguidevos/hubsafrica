@@ -373,3 +373,14 @@ test('the prepared Pre-Incubation CUBE JSON file imports cleanly and deploys ont
         ->and($summary['criteria'])->toBe(4)
         ->and($program->deliverableDefinitions()->whereNull('program_phase_id')->count())->toBe(0);
 });
+
+test('apply mode resolver accepts both enum instances and string values', function () {
+    expect(AccompanimentTemplateApplyMode::resolve(AccompanimentTemplateApplyMode::REPLACE))
+        ->toBe(AccompanimentTemplateApplyMode::REPLACE)
+        ->and(AccompanimentTemplateApplyMode::resolve('replace'))
+        ->toBe(AccompanimentTemplateApplyMode::REPLACE)
+        ->and(AccompanimentTemplateApplyMode::resolve('merge'))
+        ->toBe(AccompanimentTemplateApplyMode::MERGE)
+        ->and(AccompanimentTemplateApplyMode::resolve(null))
+        ->toBe(AccompanimentTemplateApplyMode::MERGE);
+});

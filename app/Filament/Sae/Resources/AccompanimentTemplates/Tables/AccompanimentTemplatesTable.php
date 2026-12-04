@@ -151,7 +151,7 @@ class AccompanimentTemplatesTable
                             return;
                         }
 
-                        $mode = AccompanimentTemplateApplyMode::from($data['apply_mode']);
+                        $mode = AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null);
                         $totals = $service->applyToPrograms($record->template_key, $sae, $programs, $mode);
 
                         Notification::make()

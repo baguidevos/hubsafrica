@@ -10,6 +10,15 @@ enum AccompanimentTemplateApplyMode: string implements HasDescription, HasLabel
     case MERGE = 'merge';
     case REPLACE = 'replace';
 
+    public static function resolve(self|string|null $value): self
+    {
+        if ($value instanceof self) {
+            return $value;
+        }
+
+        return self::tryFrom((string) $value) ?? self::MERGE;
+    }
+
     public function getLabel(): string
     {
         return match ($this) {

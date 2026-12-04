@@ -156,7 +156,7 @@ class ProgramsTable
                         ])
                         ->action(function (Program $record, array $data, AccompanimentTemplateService $service): void {
                             $sae = filament()->getTenant();
-                            $mode = AccompanimentTemplateApplyMode::from($data['apply_mode']);
+                            $mode = AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null);
                             $summary = $service->apply($data['template_key'], $sae, $record, null, $mode);
 
                             Notification::make()
@@ -195,7 +195,7 @@ class ProgramsTable
                         ])
                         ->action(function (Program $record, array $data, AccompanimentTemplateService $service): void {
                             $sourceProgram = Program::query()->findOrFail($data['source_program_id']);
-                            $mode = AccompanimentTemplateApplyMode::from($data['apply_mode']);
+                            $mode = AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null);
                             $summary = $service->copyPathwayBetweenPrograms($sourceProgram, $record, $mode);
 
                             Notification::make()
@@ -273,7 +273,7 @@ class ProgramsTable
                         ])
                         ->action(function (Collection $records, array $data, AccompanimentTemplateService $service): void {
                             $sae = filament()->getTenant();
-                            $mode = AccompanimentTemplateApplyMode::from($data['apply_mode']);
+                            $mode = AccompanimentTemplateApplyMode::resolve($data['apply_mode'] ?? null);
                             $totals = $service->applyToPrograms($data['template_key'], $sae, $records, $mode);
 
                             Notification::make()
