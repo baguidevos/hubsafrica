@@ -37,6 +37,7 @@ class EnsureEntrepreneurHasProject
 
         if (
             $routeName === 'filament.entrepreneur.pages.dashboard'
+            || $routeName === 'filament.entrepreneur.pages.profile-page'
             || str_starts_with($routeName, 'filament.entrepreneur.resources.projects.')
             || str_starts_with($routeName, 'filament.entrepreneur.auth.')
             || str_starts_with($routeName, 'livewire.')

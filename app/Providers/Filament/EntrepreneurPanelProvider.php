@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Http\Middleware\EnsureEntrepreneurHasProject;
+use App\Http\Middleware\EnsureEntrepreneurProfileComplete;
 use App\Models\Sae;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -82,6 +83,7 @@ class EntrepreneurPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->tenantMiddleware([
+                EnsureEntrepreneurProfileComplete::class,
                 EnsureEntrepreneurHasProject::class,
             ]);
     }

@@ -104,6 +104,7 @@ test('portal topbar displays completion banner when incomplete and hides it imme
     ]);
 
     $this->actingAs($entrepreneurUser)
+        ->followingRedirects()
         ->get("/portal/{$sae->slug}")
         ->assertOk()
         ->assertSee('Compléter mon profil')
