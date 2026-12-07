@@ -34,7 +34,22 @@ class FormAttemptsTable
                     ->label('Candidat / Utilisateur')
                     ->weight('bold')
                     ->description(fn (FormAttempt $record): string => $record->entrepreneur?->email ?: ($record->user?->email ?? '—'))
-                    ->searchable(['user.name', 'user.email']),
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->where(function (Builder $subQuery) use ($search): void {
+                            $subQuery
+                                ->whereHas('user', function (Builder $userQuery) use ($search): void {
+                                    $userQuery
+                                        ->where('name', 'like', "%{$search}%")
+                                        ->orWhere('email', 'like', "%{$search}%");
+                                })
+                                ->orWhereHas('entrepreneur', function (Builder $entrepreneurQuery) use ($search): void {
+                                    $entrepreneurQuery
+                                        ->where('first_name', 'like', "%{$search}%")
+                                        ->orWhere('last_name', 'like', "%{$search}%")
+                                        ->orWhere('email', 'like', "%{$search}%");
+                                });
+                        });
+                    }),
 
                 TextColumn::make('form.name')
                     ->label('Formulaire')

@@ -180,6 +180,11 @@ test('SAE panel lists incomplete form attempts and exports them to CSV', functio
         ->assertSuccessful()
         ->loadTable()
         ->assertCanSeeTableRecords([$attempt])
+        ->searchTable($candidate->email)
+        ->assertCanSeeTableRecords([$attempt])
+        ->searchTable('introuvable@example.com')
+        ->assertCanNotSeeTableRecords([$attempt])
+        ->searchTable('')
         ->callAction('exportFormAttempts')
         ->assertFileDownloaded();
 });
