@@ -41,7 +41,7 @@ class EntrepreneurPanelProvider extends PanelProvider
             ->sidebarCollapsibleOnDesktop()
             ->login()
             ->passwordReset()
-            ->spa(hasPrefetching: true)
+            ->spa(hasPrefetching: false)
             ->colors([
                 'primary' => Color::Emerald,
             ])
@@ -63,7 +63,7 @@ class EntrepreneurPanelProvider extends PanelProvider
                     ->allThemes(),
             ])
             ->databaseNotifications()
-            // ->databaseNotificationsPolling('120s')
+            ->databaseNotificationsPolling(null)
             ->renderHook(
                 PanelsRenderHook::TOPBAR_AFTER,
                 fn (): View => view('filament.entrepreneur.components.completion-banner'),

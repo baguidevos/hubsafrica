@@ -9,6 +9,8 @@ class PlatformSectorDistributionChartWidget extends ChartWidget
 {
     protected static ?int $sort = 4;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Répartition sectorielle des startups';
 
     protected ?string $maxHeight = '320px';

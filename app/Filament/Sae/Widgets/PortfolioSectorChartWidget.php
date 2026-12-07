@@ -9,6 +9,8 @@ class PortfolioSectorChartWidget extends ChartWidget
 {
     protected static ?int $sort = 6;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Répartition par secteur';
 
     protected int|string|array $columnSpan = [

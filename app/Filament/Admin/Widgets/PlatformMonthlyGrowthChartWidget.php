@@ -11,6 +11,8 @@ class PlatformMonthlyGrowthChartWidget extends ChartWidget
 {
     protected static ?int $sort = 3;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Dynamique de traction — Nouveaux inscrits sur 6 mois';
 
     protected ?string $maxHeight = '320px';

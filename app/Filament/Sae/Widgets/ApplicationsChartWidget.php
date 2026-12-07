@@ -10,6 +10,8 @@ class ApplicationsChartWidget extends ChartWidget
 {
     protected static ?int $sort = 5;
 
+    protected ?string $pollingInterval = null;
+
     protected ?string $heading = 'Candidatures — 6 derniers mois';
 
     protected ?string $maxHeight = '300px';

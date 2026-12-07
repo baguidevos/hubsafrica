@@ -65,7 +65,7 @@ class SaePanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/sae/theme.css')
             ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()
-            ->spa(hasPrefetching: true)
+            ->spa(hasPrefetching: false)
             ->login()
             ->passwordReset()
             ->registration(RegisterSaeUser::class)
@@ -154,7 +154,7 @@ class SaePanelProvider extends PanelProvider
                     ]),
             ])
             ->databaseNotifications()
-            // ->databaseNotificationsPolling('120s')
+            ->databaseNotificationsPolling(null)
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

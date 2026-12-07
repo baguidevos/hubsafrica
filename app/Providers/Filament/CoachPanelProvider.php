@@ -72,7 +72,7 @@ class CoachPanelProvider extends PanelProvider
                     ->allThemes(),
             ])
             ->databaseNotifications()
-            // ->databaseNotificationsPolling('120s')
+            ->databaseNotificationsPolling(null)
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
