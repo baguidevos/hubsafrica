@@ -4,6 +4,7 @@ namespace App\Filament\Sae\Resources\DeliverableDefinitions\Tables;
 
 use App\Enums\DeliverableResponsibleRole;
 use App\Enums\DeliverableTarget;
+use App\Models\DeliverableDefinition;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -20,6 +21,7 @@ class DeliverableDefinitionsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['accompanimentTemplate', 'program', 'level']))
             ->columns([
                 TextColumn::make('sequence_order')
                     ->label('N°')
@@ -52,6 +54,15 @@ class DeliverableDefinitionsTable
                     ->searchable()
                     ->sortable()
                     ->default('Tous programmes'),
+
+                TextColumn::make('accompaniment_template_name')
+                    ->label('Modèle de parcours')
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'purple' : 'gray')
+                    ->getStateUsing(fn (DeliverableDefinition $record): ?string => $record->accompaniment_template_label)
+                    ->placeholder('Personnalisé')
+                    ->searchable()
+                    ->sortable(),
 
                 TextColumn::make('level.name')
                     ->label('Niveau')
@@ -90,6 +101,16 @@ class DeliverableDefinitionsTable
                 SelectFilter::make('program_id')
                     ->label('Programme')
                     ->relationship('program', 'name'),
+
+                SelectFilter::make('accompaniment_template_name')
+                    ->label('Modèle de parcours')
+                    ->options(fn (): array => DeliverableDefinition::query()
+                        ->whereNotNull('accompaniment_template_name')
+                        ->where('accompaniment_template_name', '!=', '')
+                        ->distinct()
+                        ->orderBy('accompaniment_template_name')
+                        ->pluck('accompaniment_template_name', 'accompaniment_template_name')
+                        ->all()),
 
                 SelectFilter::make('level_id')
                     ->label('Niveau')

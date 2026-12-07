@@ -326,6 +326,7 @@ class StartupLoopAfricinnovTemplate implements AccompanimentTemplateInterface
                     [
                         'program_id' => $program->id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
+                        'accompaniment_template_name' => $this->getTitle(),
                         'responsible_role' => DeliverableResponsibleRole::FONDATEUR->value,
                         'sequence_order' => $item['seq'],
                         'description' => $item['desc'],
@@ -348,6 +349,7 @@ class StartupLoopAfricinnovTemplate implements AccompanimentTemplateInterface
                     [
                         'program_id' => $program->id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
+                        'accompaniment_template_name' => $this->getTitle(),
                         'responsible_role' => $item['role']->value,
                         'sequence_order' => $item['seq'],
                         'is_required' => true,

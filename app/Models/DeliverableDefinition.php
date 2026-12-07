@@ -19,6 +19,8 @@ class DeliverableDefinition extends Model
         'program_id',
         'level_id',
         'program_phase_id',
+        'accompaniment_template_id',
+        'accompaniment_template_name',
         'target_type',
         'responsible_role',
         'sequence_order',
@@ -59,6 +61,16 @@ class DeliverableDefinition extends Model
     public function phase(): BelongsTo
     {
         return $this->belongsTo(ProgramPhase::class, 'program_phase_id');
+    }
+
+    public function accompanimentTemplate(): BelongsTo
+    {
+        return $this->belongsTo(AccompanimentTemplate::class, 'accompaniment_template_id');
+    }
+
+    public function getAccompanimentTemplateLabelAttribute(): ?string
+    {
+        return $this->accompanimentTemplate?->name ?? $this->accompaniment_template_name;
     }
 
     public function submissions(): HasMany

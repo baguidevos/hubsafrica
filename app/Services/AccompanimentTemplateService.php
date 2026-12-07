@@ -262,6 +262,8 @@ class AccompanimentTemplateService
                     [
                         'level_id' => $targetProgram->level_id,
                         'program_phase_id' => $phasePosition !== null ? ($phaseMap[$phasePosition]->id ?? null) : null,
+                        'accompaniment_template_id' => $sourceDeliverable->accompaniment_template_id,
+                        'accompaniment_template_name' => $sourceDeliverable->accompaniment_template_name,
                         'responsible_role' => $responsibleRoleValue,
                         'sequence_order' => $sourceDeliverable->sequence_order ?? 1,
                         'description' => $sourceDeliverable->description,
@@ -680,6 +682,8 @@ class AccompanimentTemplateService
                     [
                         'level_id' => $program->level_id,
                         'program_phase_id' => $phasePosition !== null ? ($phaseMap[$phasePosition]->id ?? null) : null,
+                        'accompaniment_template_id' => $template->id,
+                        'accompaniment_template_name' => $template->name,
                         'responsible_role' => $responsibleRoleValue,
                         'sequence_order' => $templateDeliverable->sequence_order ?? 1,
                         'description' => $templateDeliverable->description,

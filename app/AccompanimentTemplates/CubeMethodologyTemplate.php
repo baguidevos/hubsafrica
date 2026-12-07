@@ -413,6 +413,7 @@ class CubeMethodologyTemplate implements AccompanimentTemplateInterface
                     [
                         'level_id' => $program->level_id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
+                        'accompaniment_template_name' => $this->getTitle(),
                         'responsible_role' => DeliverableResponsibleRole::FONDATEUR->value,
                         'sequence_order' => $item['seq'],
                         'description' => $item['desc'],
@@ -436,6 +437,7 @@ class CubeMethodologyTemplate implements AccompanimentTemplateInterface
                     [
                         'level_id' => $program->level_id,
                         'program_phase_id' => $phaseMap[$item['phase']]->id ?? null,
+                        'accompaniment_template_name' => $this->getTitle(),
                         'responsible_role' => $item['role']->value,
                         'sequence_order' => $item['seq'],
                         'is_required' => true,
