@@ -62,6 +62,8 @@ class SelectionImportPage extends Page
      *     application_id: ?int,
      *     score: ?int,
      *     comment: ?string,
+     *     cohort_name?: ?string,
+     *     program_name?: ?string,
      *     raw: array<string, string>
      * }>
      */

@@ -316,6 +316,7 @@
             @if($step === 2 && $previewData)
                 @php
                     $summary = $previewData['summary'];
+                    $cohortMismatch = $previewData['cohort_mismatch'] ?? null;
                 @endphp
 
                 <div class="space-y-6">
@@ -338,6 +339,23 @@
                             Changer de fichier
                         </button>
                     </div>
+
+                    @if($cohortMismatch && ($cohortMismatch['has_mismatch'] ?? false))
+                        <div class="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                            <x-heroicon-m-exclamation-triangle class="size-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                            <div class="space-y-1 text-xs leading-relaxed">
+                                <p class="text-sm font-semibold">
+                                    Incohérence de cohorte détectée dans le fichier importé
+                                </p>
+                                <p>
+                                    <strong>{{ $cohortMismatch['mismatched_rows_count'] }}</strong> ligne(s) du fichier mentionnent une autre cohorte
+                                    (<strong>{{ implode(', ', $cohortMismatch['detected_cohorts']) }}</strong>)
+                                    alors que vous avez sélectionné <strong>{{ $cohortMismatch['target_cohort_name'] }}</strong>.
+                                    Vérifiez que vous importez bien le bon fichier avant de valider.
+                                </p>
+                            </div>
+                        </div>
+                    @endif
 
                     {{-- 4 cartes KPI colorées --}}
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

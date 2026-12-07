@@ -755,3 +755,110 @@ test('ListApplications expose le bouton importSelection pointant vers SelectionI
         ->assertActionExists('importSelection')
         ->assertActionHasUrl('importSelection', $expectedUrl);
 });
+
+// =========================================================================
+// 6. ROBUSTESSE EXPORTS FORM BUILDER & PRIORITÉ COHORTE CHOISIE
+// =========================================================================
+
+test('parseFile ignore la colonne id generique des exports Form Builder et allege le champ raw', function () {
+    $service = new SelectionSpreadsheetService;
+    $tempCsv = sys_get_temp_dir().DIRECTORY_SEPARATOR.'selection_form_builder_'.uniqid().'.csv';
+
+    $longPitch = str_repeat('Présentation très détaillée du projet agricole africain. ', 40);
+    $content = "\xEF\xBB\xBF".implode("\n", [
+        'number;id;submitted_at;Nom et prénom(s);Adresse e-mail;Nom du projet;Présentez votre projet en quelques phrases;Programme;Cohorte;source_url;ip;user_id',
+        "32;61;2026-11-13 11:25:39;Henri Tsela;henrigog@gmail.com;Distillation;\"{$longPitch}\";Programme CREON;CREON - Cohorte 1;https://hub-africa.com/f;127.0.0.1;178",
+    ]);
+
+    file_put_contents($tempCsv, $content);
+
+    try {
+        $rows = $service->parseFile($tempCsv);
+    } finally {
+        @unlink($tempCsv);
+    }
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['email'])->toBe('henrigog@gmail.com')
+        ->and($rows[0]['application_id'])->toBeNull()
+        ->and($rows[0]['cohort_name'])->toBe('CREON - Cohorte 1')
+        ->and($rows[0]['program_name'])->toBe('Programme CREON')
+        ->and($rows[0]['raw'])->not->toHaveKey('presentez_votre_projet_en_quelques_phrases')
+        ->and($rows[0]['raw'])->toHaveKey('adresse_e_mail');
+});
+
+test('reconcile donne la priorite a la cohorte choisie quand la colonne Cohorte manque et signale les discordances sinon', function () {
+    $service = new SelectionImportService;
+
+    $cohortApps = new Collection([
+        makeInMemoryApplication(1, 'alice@example.com', ApplicationStatus::SOUMISE),
+    ]);
+
+    // 1. Colonne Cohorte absente ou vide -> aucun avertissement, priorité à la cohorte choisie
+    $previewWithoutCohortCol = $service->reconcile(
+        $cohortApps,
+        [
+            ['row_number' => 2, 'email' => 'alice@example.com', 'cohort_name' => null],
+        ],
+        rejectRemaining: true,
+        targetCohortName: 'BIORYVA Cohorte 1',
+    );
+
+    expect($previewWithoutCohortCol['cohort_mismatch']['has_mismatch'])->toBeFalse()
+        ->and($previewWithoutCohortCol['cohort_mismatch']['mismatched_rows_count'])->toBe(0);
+
+    // 2. Colonne Cohorte renseignée avec une autre cohorte -> avertissement clair
+    $previewWithMismatch = $service->reconcile(
+        $cohortApps,
+        [
+            ['row_number' => 2, 'email' => 'alice@example.com', 'cohort_name' => 'CREON - Cohorte 1'],
+        ],
+        rejectRemaining: true,
+        targetCohortName: 'AgriPulse Cohorte 1 - Pilote',
+    );
+
+    expect($previewWithMismatch['cohort_mismatch']['has_mismatch'])->toBeTrue()
+        ->and($previewWithMismatch['cohort_mismatch']['mismatched_rows_count'])->toBe(1)
+        ->and($previewWithMismatch['cohort_mismatch']['detected_cohorts'])->toBe(['CREON - Cohorte 1']);
+});
+
+test('execute rattache et enrole une candidature sans cohorte (cohort_id null) sur la cohorte choisie sans rejeter les autres candidatures sans cohorte', function () {
+    Mail::fake();
+    Queue::fake();
+
+    $ctx = createSelectionContext('unassigned');
+
+    $unassignedAdmitted = createCandidateApplication($ctx['sae'], $ctx['program'], $ctx['cohort'], 'bioryva.admis@example.com', ApplicationStatus::SOUMISE);
+    $unassignedAdmitted->updateQuietly(['cohort_id' => null]);
+
+    $unassignedOther = createCandidateApplication($ctx['sae'], $ctx['program'], $ctx['cohort'], 'bioryva.autre@example.com', ApplicationStatus::SOUMISE);
+    $unassignedOther->updateQuietly(['cohort_id' => null]);
+
+    $cohortRemaining = createCandidateApplication($ctx['sae'], $ctx['program'], $ctx['cohort'], 'bioryva.cohorte@example.com', ApplicationStatus::SOUMISE);
+
+    $service = new SelectionImportService;
+    $batch = $service->execute(
+        sae: $ctx['sae'],
+        cohort: $ctx['cohort'],
+        actor: $ctx['actor'],
+        fileName: 'bioryva_sans_colonne_cohorte.xlsx',
+        parsedRows: [
+            ['row_number' => 2, 'email' => 'bioryva.admis@example.com', 'cohort_name' => null],
+        ],
+        rejectRemaining: true,
+        sendAdmissionEmails: false,
+    );
+
+    $unassignedAdmitted->refresh();
+    $unassignedOther->refresh();
+    $cohortRemaining->refresh();
+
+    expect($batch->matched_count)->toBe(1)
+        ->and($batch->rejected_count)->toBe(1)
+        ->and($unassignedAdmitted->status)->toBe(ApplicationStatus::ACCEPTEE)
+        ->and($unassignedAdmitted->cohort_id)->toBe($ctx['cohort']->id)
+        ->and(Enrollment::withoutGlobalScopes()->where('cohort_id', $ctx['cohort']->id)->where('project_id', $unassignedAdmitted->project_id)->exists())->toBeTrue()
+        ->and($unassignedOther->status)->toBe(ApplicationStatus::SOUMISE)
+        ->and($unassignedOther->cohort_id)->toBeNull()
+        ->and($cohortRemaining->status)->toBe(ApplicationStatus::REFUSEE);
+});

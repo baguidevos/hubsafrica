@@ -13,6 +13,44 @@ class SelectionSpreadsheetService
 {
     private const UTF8_BOM = "\xEF\xBB\xBF";
 
+    private const MAX_RAW_VALUE_LENGTH = 160;
+
+    /**
+     * Colonnes caractéristiques d'un export Form Builder où la colonne générique `id`
+     * désigne l'ID de soumission (form_submissions.id) et non l'ID de candidature (applications.id).
+     *
+     * @var array<int, string>
+     */
+    private const FORM_BUILDER_SIGNATURE_HEADERS = [
+        'submitted_at',
+        'source_url',
+        'number',
+        'user_id',
+        'ip',
+    ];
+
+    /**
+     * Colonnes conservées dans le champ `raw` léger (évite de sérialiser 50+ colonnes longues en Livewire).
+     *
+     * @var array<int, string>
+     */
+    private const LIGHTWEIGHT_RAW_HEADERS = [
+        'email',
+        'adresse_e_mail',
+        'adresse_email',
+        'id_candidature',
+        'application_id',
+        'nom_et_prenom_s',
+        'entrepreneur',
+        'nom',
+        'nom_du_projet',
+        'projet',
+        'cohorte',
+        'cohort',
+        'programme',
+        'program',
+    ];
+
     /**
      * @var array<string, array<int, string>>
      */
@@ -55,6 +93,15 @@ class SelectionSpreadsheetService
             'avis_jury',
             'motif',
         ],
+        'cohort_name' => [
+            'cohorte',
+            'cohort',
+            'promotion',
+        ],
+        'program_name' => [
+            'programme',
+            'program',
+        ],
     ];
 
     /**
@@ -66,6 +113,8 @@ class SelectionSpreadsheetService
      *     application_id: ?int,
      *     score: ?int,
      *     comment: ?string,
+     *     cohort_name: ?string,
+     *     program_name: ?string,
      *     raw: array<string, string>
      * }>
      */
@@ -180,7 +229,14 @@ class SelectionSpreadsheetService
      * Détermine quelle colonne source correspond à chaque champ métier attendu.
      *
      * @param  array<string|int, string>  $headers
-     * @return array{email: string|int|null, application_id: string|int|null, score: string|int|null, comment: string|int|null}
+     * @return array{
+     *     email: string|int|null,
+     *     application_id: string|int|null,
+     *     score: string|int|null,
+     *     comment: string|int|null,
+     *     cohort_name: string|int|null,
+     *     program_name: string|int|null
+     * }
      */
     public function resolveColumnMapping(array $headers): array
     {
@@ -189,16 +245,31 @@ class SelectionSpreadsheetService
             'application_id' => null,
             'score' => null,
             'comment' => null,
+            'cohort_name' => null,
+            'program_name' => null,
         ];
 
+        $normalizedHeaders = [];
         foreach ($headers as $columnKey => $rawHeader) {
             $normalizedHeader = $this->normalizeHeader($rawHeader);
-            if ($normalizedHeader === '') {
-                continue;
+            if ($normalizedHeader !== '') {
+                $normalizedHeaders[$columnKey] = $normalizedHeader;
             }
+        }
 
+        $isFormBuilderExport = $this->isFormBuilderExport(array_values($normalizedHeaders));
+
+        foreach ($normalizedHeaders as $columnKey => $normalizedHeader) {
             foreach (self::HEADER_ALIASES as $targetField => $aliases) {
-                if ($mapping[$targetField] === null && in_array($normalizedHeader, $aliases, true)) {
+                if ($mapping[$targetField] !== null) {
+                    continue;
+                }
+
+                if ($targetField === 'application_id' && $isFormBuilderExport && $normalizedHeader === 'id') {
+                    continue;
+                }
+
+                if (in_array($normalizedHeader, $aliases, true)) {
                     $mapping[$targetField] = $columnKey;
                     break;
                 }
@@ -213,18 +284,35 @@ class SelectionSpreadsheetService
      *
      * @param  array<int, array{row_number: int, cells: array<string|int, string>}>  $sheetRows
      * @param  array<string|int, string>  $headers
-     * @param  array{email: string|int|null, application_id: string|int|null, score: string|int|null, comment: string|int|null}  $columnMapping
+     * @param  array{
+     *     email: string|int|null,
+     *     application_id: string|int|null,
+     *     score: string|int|null,
+     *     comment: string|int|null,
+     *     cohort_name: string|int|null,
+     *     program_name: string|int|null
+     * }  $columnMapping
      * @return array<int, array{
      *     row_number: int,
      *     email: ?string,
      *     application_id: ?int,
      *     score: ?int,
      *     comment: ?string,
+     *     cohort_name: ?string,
+     *     program_name: ?string,
      *     raw: array<string, string>
      * }>
      */
     private function normalizeSheetRows(array $sheetRows, array $headers, array $columnMapping): array
     {
+        $normalizedHeaders = [];
+        foreach ($headers as $columnKey => $headerLabel) {
+            $normalizedKey = $this->normalizeHeader($headerLabel);
+            if ($normalizedKey !== '') {
+                $normalizedHeaders[$columnKey] = $normalizedKey;
+            }
+        }
+
         $normalizedRows = [];
 
         foreach ($sheetRows as $sheetRow) {
@@ -233,18 +321,12 @@ class SelectionSpreadsheetService
                 continue;
             }
 
-            $rawMap = [];
-            foreach ($headers as $columnKey => $headerLabel) {
-                $normalizedKey = $this->normalizeHeader($headerLabel);
-                if ($normalizedKey !== '' && isset($cells[$columnKey])) {
-                    $rawMap[$normalizedKey] = trim($cells[$columnKey]);
-                }
-            }
-
             $rawEmail = $columnMapping['email'] !== null ? trim((string) ($cells[$columnMapping['email']] ?? '')) : '';
             $rawApplicationId = $columnMapping['application_id'] !== null ? trim((string) ($cells[$columnMapping['application_id']] ?? '')) : '';
             $rawScore = $columnMapping['score'] !== null ? trim((string) ($cells[$columnMapping['score']] ?? '')) : '';
             $rawComment = $columnMapping['comment'] !== null ? trim((string) ($cells[$columnMapping['comment']] ?? '')) : '';
+            $rawCohortName = $columnMapping['cohort_name'] !== null ? trim((string) ($cells[$columnMapping['cohort_name']] ?? '')) : '';
+            $rawProgramName = $columnMapping['program_name'] !== null ? trim((string) ($cells[$columnMapping['program_name']] ?? '')) : '';
 
             $normalizedRows[] = [
                 'row_number' => $sheetRow['row_number'],
@@ -252,11 +334,70 @@ class SelectionSpreadsheetService
                 'application_id' => $this->parsePositiveInteger($rawApplicationId),
                 'score' => $this->parseScore($rawScore),
                 'comment' => $rawComment !== '' ? $rawComment : null,
-                'raw' => $rawMap,
+                'cohort_name' => $rawCohortName !== '' ? Str::limit($rawCohortName, self::MAX_RAW_VALUE_LENGTH, '') : null,
+                'program_name' => $rawProgramName !== '' ? Str::limit($rawProgramName, self::MAX_RAW_VALUE_LENGTH, '') : null,
+                'raw' => $this->buildLightweightRawMap($normalizedHeaders, $cells),
             ];
         }
 
         return $normalizedRows;
+    }
+
+    /**
+     * @param  array<int, string>  $normalizedHeaders
+     */
+    private function isFormBuilderExport(array $normalizedHeaders): bool
+    {
+        $matchedSignatureCount = 0;
+
+        foreach (self::FORM_BUILDER_SIGNATURE_HEADERS as $signatureHeader) {
+            if (in_array($signatureHeader, $normalizedHeaders, true)) {
+                $matchedSignatureCount++;
+            }
+        }
+
+        return $matchedSignatureCount >= 2;
+    }
+
+    /**
+     * Construit un extrait léger de la ligne pour les aperçus et journaux (évite de stocker 50+ colonnes longues).
+     *
+     * @param  array<string|int, string>  $normalizedHeaders
+     * @param  array<string|int, string>  $cells
+     * @return array<string, string>
+     */
+    private function buildLightweightRawMap(array $normalizedHeaders, array $cells): array
+    {
+        $rawMap = [];
+
+        foreach ($normalizedHeaders as $columnKey => $normalizedKey) {
+            if (! in_array($normalizedKey, self::LIGHTWEIGHT_RAW_HEADERS, true)) {
+                continue;
+            }
+
+            $value = trim((string) ($cells[$columnKey] ?? ''));
+            if ($value !== '') {
+                $rawMap[$normalizedKey] = Str::limit($value, self::MAX_RAW_VALUE_LENGTH);
+            }
+        }
+
+        if ($rawMap !== []) {
+            return $rawMap;
+        }
+
+        foreach ($normalizedHeaders as $columnKey => $normalizedKey) {
+            $value = trim((string) ($cells[$columnKey] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+
+            $rawMap[$normalizedKey] = Str::limit($value, self::MAX_RAW_VALUE_LENGTH);
+            if (count($rawMap) >= 3) {
+                break;
+            }
+        }
+
+        return $rawMap;
     }
 
     /**

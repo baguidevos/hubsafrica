@@ -51,6 +51,8 @@ class SelectionImportService
      *     application_id?: ?int,
      *     score?: ?int,
      *     comment?: ?string,
+     *     cohort_name?: ?string,
+     *     program_name?: ?string,
      *     raw?: array<string, string>
      * }>  $parsedRows
      * @return array{
@@ -80,6 +82,12 @@ class SelectionImportService
      *         raw_value: string,
      *         reason: string
      *     }>,
+     *     cohort_mismatch: array{
+     *         has_mismatch: bool,
+     *         mismatched_rows_count: int,
+     *         detected_cohorts: array<int, string>,
+     *         target_cohort_name: ?string
+     *     },
      *     summary: array{
      *         total_file_rows: int,
      *         matched_count: int,
@@ -91,6 +99,10 @@ class SelectionImportService
      */
     public function preview(Sae $sae, int $cohortId, array $parsedRows, bool $rejectRemaining = true): array
     {
+        $cohort = Cohort::withoutGlobalScopes()
+            ->where('sae_id', $sae->id)
+            ->find($cohortId);
+
         $cohortApplications = Application::withoutGlobalScopes()
             ->where('sae_id', $sae->id)
             ->where('cohort_id', $cohortId)
@@ -98,11 +110,20 @@ class SelectionImportService
             ->orderBy('id')
             ->get();
 
-        return $this->reconcile($cohortApplications, $parsedRows, $rejectRemaining);
+        $unassignedApplications = $this->loadUnassignedApplicationsForCohort($sae, $cohort);
+
+        return $this->reconcile(
+            $cohortApplications,
+            $parsedRows,
+            $rejectRemaining,
+            $cohort?->name,
+            $unassignedApplications,
+        );
     }
 
     /**
      * Fonction de décision pure : réconcilie les lignes importées avec les candidatures d'une cohorte.
+     * La cohorte choisie est toujours prioritaire (en particulier lorsque la colonne Cohorte manque ou est vide).
      *
      * @param  Collection<int, Application>  $cohortApplications
      * @param  array<int, array{
@@ -111,8 +132,11 @@ class SelectionImportService
      *     application_id?: ?int,
      *     score?: ?int,
      *     comment?: ?string,
+     *     cohort_name?: ?string,
+     *     program_name?: ?string,
      *     raw?: array<string, string>
      * }>  $parsedRows
+     * @param  Collection<int, Application>|null  $unassignedApplications
      * @return array{
      *     matched: array<int, array{
      *         application: Application,
@@ -140,6 +164,12 @@ class SelectionImportService
      *         raw_value: string,
      *         reason: string
      *     }>,
+     *     cohort_mismatch: array{
+     *         has_mismatch: bool,
+     *         mismatched_rows_count: int,
+     *         detected_cohorts: array<int, string>,
+     *         target_cohort_name: ?string
+     *     },
      *     summary: array{
      *         total_file_rows: int,
      *         matched_count: int,
@@ -149,23 +179,17 @@ class SelectionImportService
      *     }
      * }
      */
-    public function reconcile(Collection $cohortApplications, array $parsedRows, bool $rejectRemaining = true): array
-    {
-        $applicationsById = [];
-        $applicationsByEmail = [];
-
-        foreach ($cohortApplications as $application) {
-            $applicationsById[(int) $application->id] = $application;
-
-            $normalizedEmail = $this->normalizeEmail($application->entrepreneur?->email);
-            if ($normalizedEmail === null) {
-                continue;
-            }
-
-            if (! isset($applicationsByEmail[$normalizedEmail]) || $this->isRejectableStatus($application->status)) {
-                $applicationsByEmail[$normalizedEmail] = $application;
-            }
-        }
+    public function reconcile(
+        Collection $cohortApplications,
+        array $parsedRows,
+        bool $rejectRemaining = true,
+        ?string $targetCohortName = null,
+        ?Collection $unassignedApplications = null,
+    ): array {
+        [$applicationsById, $applicationsByEmail] = $this->indexApplications($cohortApplications);
+        [$unassignedById, $unassignedByEmail] = $unassignedApplications !== null
+            ? $this->indexApplications($unassignedApplications)
+            : [[], []];
 
         $matched = [];
         $matchedApplicationIds = [];
@@ -178,7 +202,8 @@ class SelectionImportService
                 ? (int) $parsedRow['application_id']
                 : null;
 
-            $resolved = $this->resolveRowApplication($normalizedEmail, $applicationId, $applicationsByEmail, $applicationsById);
+            $resolved = $this->resolveRowApplication($normalizedEmail, $applicationId, $applicationsByEmail, $applicationsById)
+                ?? $this->resolveRowApplication($normalizedEmail, $applicationId, $unassignedByEmail, $unassignedById);
 
             if ($resolved === null) {
                 $unmatched[] = [
@@ -249,6 +274,7 @@ class SelectionImportService
             'to_reject' => $toReject,
             'skipped_already_decided' => $skippedAlreadyDecided,
             'unmatched' => $unmatched,
+            'cohort_mismatch' => $this->detectCohortMismatch($parsedRows, $targetCohortName),
             'summary' => [
                 'total_file_rows' => count($parsedRows),
                 'matched_count' => count($matched),
@@ -400,6 +426,15 @@ class SelectionImportService
             'decision' => $this->buildAdmissionDecisionText($matchedEntry['score'], $matchedEntry['comment']),
         ];
 
+        // Si la candidature provenait d'un formulaire sans cohorte renseignée, on la rattache à la cohorte choisie.
+        if ($application->cohort_id === null && $batch->cohort_id !== null) {
+            $updateAttributes['cohort_id'] = $batch->cohort_id;
+        }
+
+        if ($application->program_id === null && $batch->program_id !== null) {
+            $updateAttributes['program_id'] = $batch->program_id;
+        }
+
         if ($matchedEntry['score'] !== null) {
             $updateAttributes['score'] = $matchedEntry['score'];
         }
@@ -461,6 +496,127 @@ class SelectionImportService
             'imported_comment' => null,
             'email_notified_at' => null,
         ]);
+    }
+
+    /**
+     * Charge les candidatures sans cohorte rattachée (cohort_id NULL) du même programme ou formulaire,
+     * pour permettre leur rapprochement prioritaire sur la cohorte choisie (ex. formulaires sans ?cohort=).
+     *
+     * @return Collection<int, Application>
+     */
+    private function loadUnassignedApplicationsForCohort(Sae $sae, ?Cohort $cohort): Collection
+    {
+        if (! $cohort) {
+            return collect();
+        }
+
+        if ($cohort->program_id === null && $cohort->application_form_id === null) {
+            return collect();
+        }
+
+        return Application::withoutGlobalScopes()
+            ->where('sae_id', $sae->id)
+            ->whereNull('cohort_id')
+            ->where(static function ($query) use ($cohort): void {
+                if ($cohort->program_id !== null) {
+                    $query->where('program_id', $cohort->program_id);
+                }
+
+                if ($cohort->application_form_id !== null) {
+                    $query->orWhere('form_id', $cohort->application_form_id);
+                }
+            })
+            ->with(['entrepreneur', 'project', 'program'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Indexe une collection de candidatures par ID et par e-mail normalisé.
+     *
+     * @param  Collection<int, Application>  $applications
+     * @return array{0: array<int, Application>, 1: array<string, Application>}
+     */
+    private function indexApplications(Collection $applications): array
+    {
+        $byId = [];
+        $byEmail = [];
+
+        foreach ($applications as $application) {
+            $byId[(int) $application->id] = $application;
+
+            $normalizedEmail = $this->normalizeEmail($application->entrepreneur?->email);
+            if ($normalizedEmail === null) {
+                continue;
+            }
+
+            if (! isset($byEmail[$normalizedEmail]) || $this->isRejectableStatus($application->status)) {
+                $byEmail[$normalizedEmail] = $application;
+            }
+        }
+
+        return [$byId, $byEmail];
+    }
+
+    /**
+     * Détecte si le fichier contient explicitement un nom de cohorte différent de la cohorte choisie.
+     * Quand la colonne Cohorte est absente ou vide, la cohorte choisie est prioritaire sans avertissement.
+     *
+     * @param  array<int, array{cohort_name?: ?string}>  $parsedRows
+     * @return array{
+     *     has_mismatch: bool,
+     *     mismatched_rows_count: int,
+     *     detected_cohorts: array<int, string>,
+     *     target_cohort_name: ?string
+     * }
+     */
+    private function detectCohortMismatch(array $parsedRows, ?string $targetCohortName): array
+    {
+        if (blank($targetCohortName)) {
+            return [
+                'has_mismatch' => false,
+                'mismatched_rows_count' => 0,
+                'detected_cohorts' => [],
+                'target_cohort_name' => null,
+            ];
+        }
+
+        $normalizedTarget = $this->normalizeCohortLabel($targetCohortName);
+        $mismatchedRowsCount = 0;
+        $detectedCohorts = [];
+
+        foreach ($parsedRows as $parsedRow) {
+            $rowCohort = trim((string) ($parsedRow['cohort_name'] ?? ''));
+            if ($rowCohort === '') {
+                continue;
+            }
+
+            $normalizedRowCohort = $this->normalizeCohortLabel($rowCohort);
+            if ($normalizedRowCohort === '') {
+                continue;
+            }
+
+            $matchesTarget = $normalizedRowCohort === $normalizedTarget
+                || str_contains($normalizedRowCohort, $normalizedTarget)
+                || str_contains($normalizedTarget, $normalizedRowCohort);
+
+            if (! $matchesTarget) {
+                $mismatchedRowsCount++;
+                $detectedCohorts[$rowCohort] = $rowCohort;
+            }
+        }
+
+        return [
+            'has_mismatch' => $mismatchedRowsCount > 0,
+            'mismatched_rows_count' => $mismatchedRowsCount,
+            'detected_cohorts' => array_values($detectedCohorts),
+            'target_cohort_name' => $targetCohortName,
+        ];
+    }
+
+    private function normalizeCohortLabel(string $label): string
+    {
+        return Str::slug(Str::lower(trim($label)), ' ');
     }
 
     /**
