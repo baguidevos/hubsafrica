@@ -7,6 +7,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -44,6 +45,15 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->navigationGroups([
                 'Système',
+            ])
+            ->navigationItems([
+                NavigationItem::make('Journaux serveur (Logs)')
+                    ->group('Système')
+                    ->icon('heroicon-o-document-magnifying-glass')
+                    ->url(fn (): string => url('/'.ltrim((string) config('log-viewer.route_path', 'hubs-hq/logs'), '/')))
+                    ->openUrlInNewTab()
+                    ->sort(99)
+                    ->visible(fn (): bool => (bool) auth()->user()?->isSuperAdmin()),
             ])
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')

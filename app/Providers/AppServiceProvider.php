@@ -47,6 +47,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Head\Facades\Head;
 use Livewire\Livewire;
+use Opcodes\LogViewer\Facades\LogViewer;
 use Packstub\FormBuilder\Events\SpamDetected;
 use Packstub\FormBuilder\Events\SubmissionReceived;
 
@@ -78,10 +79,19 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureAuditLogging();
         $this->configureFormAttemptTracking();
+        $this->configureLogViewer();
 
         $this->configureFilamentIcons();
         $this->configureFilamentAuthHooks();
         $this->configureFilamentLivewireHooks();
+    }
+
+    /**
+     * Restreint l'accès à Log Viewer uniquement aux Super Admins.
+     */
+    protected function configureLogViewer(): void
+    {
+        LogViewer::auth(fn ($request): bool => (bool) $request->user()?->isSuperAdmin());
     }
 
     /**
