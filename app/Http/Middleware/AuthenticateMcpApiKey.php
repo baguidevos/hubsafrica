@@ -6,6 +6,7 @@ use App\Models\McpApiKey;
 use App\Models\Sae;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticateMcpApiKey
@@ -25,6 +26,14 @@ class AuthenticateMcpApiKey
             ?: $request->query('token');
 
         if (! $token || ! is_string($token)) {
+            Log::warning('MCP auth rejected: missing token', [
+                'code' => 'MCP_TOKEN_MISSING',
+                'host' => $request->getHost(),
+                'path' => $request->path(),
+                'method' => $request->method(),
+                'has_auth_header' => $request->hasHeader('Authorization'),
+            ]);
+
             return response()->json([
                 'jsonrpc' => '2.0',
                 'error' => [
@@ -42,6 +51,14 @@ class AuthenticateMcpApiKey
             ->first();
 
         if (! $apiKey || $apiKey->isExpired()) {
+            Log::warning('MCP auth rejected: invalid or expired token', [
+                'code' => 'MCP_TOKEN_INVALID_OR_EXPIRED',
+                'host' => $request->getHost(),
+                'path' => $request->path(),
+                'token_prefix' => substr(trim($token), 0, 12),
+                'expired' => $apiKey?->isExpired() ?? false,
+            ]);
+
             return response()->json([
                 'jsonrpc' => '2.0',
                 'error' => [
@@ -52,6 +69,14 @@ class AuthenticateMcpApiKey
         }
 
         if (! $apiKey->sae || ! $apiKey->sae->isAiFeatureEnabled('mcp_server_enabled')) {
+            Log::warning('MCP auth rejected: mcp_server_enabled feature disabled for SAE', [
+                'code' => 'MCP_FEATURE_DISABLED',
+                'host' => $request->getHost(),
+                'path' => $request->path(),
+                'sae_id' => $apiKey->sae_id,
+                'key_id' => $apiKey->id,
+            ]);
+
             return response()->json([
                 'jsonrpc' => '2.0',
                 'error' => [

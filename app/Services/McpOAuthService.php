@@ -7,6 +7,8 @@ use App\Models\McpOAuthClient;
 use App\Models\McpOAuthCode;
 use App\Models\Sae;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -128,7 +130,7 @@ class McpOAuthService
     /**
      * Échange un code d'autorisation contre un token d'accès Bearer durable.
      *
-     * @return array{access_token: string, token_type: string, expires_in: int, scope: string, sae: array{id: int, name: string, slug: string}}
+     * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int, scope: string, sae: array{id: int, name: string, slug: string}}
      */
     public function exchangeCodeForAccessToken(
         string $code,
@@ -182,15 +184,91 @@ class McpOAuthService
             expiresAt: now()->addYear()
         );
 
+        return $this->buildTokenResponse(
+            apiKey: $tokenResult['key'],
+            plainAccessToken: $tokenResult['plainTextToken'],
+            sae: $authCode->sae,
+            scope: $authCode->scope
+        );
+    }
+
+    /**
+     * Renouvelle un jeton d'accès MCP à partir d'un refresh_token chiffré lié à une clé API active.
+     *
+     * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int, scope: string, sae: array{id: int, name: string, slug: string}}
+     */
+    public function refreshAccessToken(string $refreshToken): array
+    {
+        $trimmedToken = trim($refreshToken);
+
+        if (! str_starts_with($trimmedToken, 'ha_ref_')) {
+            throw new InvalidArgumentException('Jeton de rafraîchissement invalide.');
+        }
+
+        try {
+            $decoded = json_decode(Crypt::decryptString(substr($trimmedToken, 7)), true);
+        } catch (DecryptException) {
+            throw new InvalidArgumentException('Jeton de rafraîchissement invalide ou corrompu.');
+        }
+
+        if (! is_array($decoded) || empty($decoded['key_id']) || empty($decoded['key_hash'])) {
+            throw new InvalidArgumentException('Jeton de rafraîchissement malformé.');
+        }
+
+        /** @var McpApiKey|null $apiKey */
+        $apiKey = McpApiKey::with(['sae', 'user'])
+            ->where('id', (int) $decoded['key_id'])
+            ->where('key_hash', (string) $decoded['key_hash'])
+            ->first();
+
+        if (! $apiKey || ! $apiKey->sae) {
+            throw new InvalidArgumentException('Jeton de rafraîchissement révoqué ou introuvable.');
+        }
+
+        if (! $apiKey->sae->isAiFeatureEnabled('mcp_server_enabled')) {
+            throw new InvalidArgumentException('Les fonctionnalités IA / MCP sont désactivées pour cette structure.');
+        }
+
+        $newPlainToken = 'ha_mcp_live_'.Str::random(40);
+        $apiKey->update([
+            'key_hash' => hash('sha256', $newPlainToken),
+            'key_prefix' => substr($newPlainToken, 0, 16).'...',
+            'expires_at' => now()->addYear(),
+        ]);
+
+        $scope = is_string($decoded['scope'] ?? null) ? $decoded['scope'] : 'mcp:sae';
+
+        return $this->buildTokenResponse(
+            apiKey: $apiKey,
+            plainAccessToken: $newPlainToken,
+            sae: $apiKey->sae,
+            scope: $scope
+        );
+    }
+
+    /**
+     * Construit la réponse OAuth standardisée incluant access_token et refresh_token.
+     *
+     * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int, scope: string, sae: array{id: int, name: string, slug: string}}
+     */
+    protected function buildTokenResponse(McpApiKey $apiKey, string $plainAccessToken, Sae $sae, string $scope): array
+    {
+        $refreshPayload = json_encode([
+            'key_id' => $apiKey->id,
+            'key_hash' => $apiKey->key_hash,
+            'scope' => $scope,
+        ], JSON_THROW_ON_ERROR);
+
         return [
-            'access_token' => $tokenResult['plainTextToken'],
+            'access_token' => $plainAccessToken,
+            'refresh_token' => 'ha_ref_'.Crypt::encryptString($refreshPayload),
             'token_type' => 'Bearer',
             'expires_in' => 31536000,
-            'scope' => $authCode->scope,
+            'scope' => $scope,
             'sae' => [
-                'id' => $authCode->sae->id,
-                'name' => $authCode->sae->name,
-                'slug' => $authCode->sae->slug,
+                'id' => $sae->id,
+                'name' => $sae->name,
+                'slug' => $sae->slug,
             ],
         ];
     }

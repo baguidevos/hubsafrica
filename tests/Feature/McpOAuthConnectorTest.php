@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\McpApiKey;
 use App\Models\McpOAuthClient;
 use App\Models\McpOAuthCode;
 use App\Models\Sae;
@@ -278,4 +279,96 @@ test('dynamic client registration and cimd client_id work without manual client 
         ->get('/oauth/authorize?response_type=code&client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fclient.json&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback')
         ->assertStatus(200)
         ->assertSee('Incubateur DCR');
+});
+
+test('mcp unauthorized response preserves oauth protected resource metadata header', function () {
+    $response = $this->postJson('/mcp/sae', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'initialize',
+        'params' => [],
+    ]);
+
+    $response->assertStatus(401);
+
+    $wwwAuthenticate = (string) $response->headers->get('WWW-Authenticate');
+    expect($wwwAuthenticate)
+        ->toContain('resource_metadata=')
+        ->toContain('/.well-known/oauth-protected-resource/mcp/sae');
+
+    $this->getJson('/.well-known/oauth-protected-resource/mcp/sae')
+        ->assertStatus(200)
+        ->assertJsonPath('resource', url('/mcp/sae'));
+});
+
+test('oauth refresh_token grant rotates access token in place and rejects revoked keys', function () {
+    $user = User::factory()->create();
+    $sae = Sae::create([
+        'ai_features' => SaeAiFeatures::allEnabled(),
+        'owner_id' => $user->id,
+        'name' => 'Incubateur Refresh OAuth',
+        'slug' => 'incubateur-refresh-oauth-'.uniqid(),
+    ]);
+
+    $client = McpOAuthClient::findOrCreateForSae($sae);
+
+    $plainCode = app(McpOAuthService::class)->createAuthorizationCode(
+        sae: $sae,
+        user: $user,
+        client: $client,
+        redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+        scope: 'mcp:sae'
+    );
+
+    $initialResponse = $this->postJson('/oauth/token', [
+        'grant_type' => 'authorization_code',
+        'code' => $plainCode,
+        'client_id' => $client->client_id,
+        'client_secret' => $client->client_secret,
+        'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback',
+    ]);
+
+    $initialResponse->assertStatus(200);
+    $initialAccessToken = (string) $initialResponse->json('access_token');
+    $initialRefreshToken = (string) $initialResponse->json('refresh_token');
+
+    expect($initialRefreshToken)->toStartWith('ha_ref_');
+
+    // Refresh rotates the same McpApiKey record and invalidates the old access_token
+    $refreshResponse = $this->postJson('/oauth/token', [
+        'grant_type' => 'refresh_token',
+        'refresh_token' => $initialRefreshToken,
+    ]);
+
+    $refreshResponse->assertStatus(200)
+        ->assertJsonPath('token_type', 'Bearer')
+        ->assertJsonPath('sae.id', $sae->id);
+
+    $rotatedAccessToken = (string) $refreshResponse->json('access_token');
+    $rotatedRefreshToken = (string) $refreshResponse->json('refresh_token');
+
+    expect($rotatedAccessToken)
+        ->toStartWith('ha_mcp_live_')
+        ->not->toBe($initialAccessToken);
+    expect($rotatedRefreshToken)->toStartWith('ha_ref_');
+    expect(McpApiKey::where('sae_id', $sae->id)->count())->toBe(1);
+
+    // Old access token no longer works; new access token works
+    $this->withHeader('Authorization', 'Bearer '.$initialAccessToken)
+        ->getJson('/api/mcp/v1/metrics')
+        ->assertStatus(401);
+
+    $this->withHeader('Authorization', 'Bearer '.$rotatedAccessToken)
+        ->getJson('/api/mcp/v1/metrics')
+        ->assertStatus(200)
+        ->assertJsonPath('sae.name', 'Incubateur Refresh OAuth');
+
+    // Revoking the key invalidates the refresh token immediately
+    McpApiKey::where('sae_id', $sae->id)->delete();
+
+    $this->postJson('/oauth/token', [
+        'grant_type' => 'refresh_token',
+        'refresh_token' => $rotatedRefreshToken,
+    ])->assertStatus(400)
+        ->assertJsonPath('error', 'invalid_grant');
 });

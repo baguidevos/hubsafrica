@@ -32,7 +32,7 @@ class McpOAuthController extends Controller
             'registration_endpoint' => url('/oauth/register'),
             'userinfo_endpoint' => url('/api/oauth/userinfo'),
             'response_types_supported' => ['code'],
-            'grant_types_supported' => ['authorization_code'],
+            'grant_types_supported' => ['authorization_code', 'refresh_token'],
             'code_challenge_methods_supported' => ['S256', 'plain'],
             'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
             'scopes_supported' => ['mcp:sae'],
@@ -59,7 +59,7 @@ class McpOAuthController extends Controller
             'client_id_issued_at' => $registeredClient->created_at?->timestamp ?? time(),
             'client_name' => $registeredClient->name,
             'redirect_uris' => $registeredClient->redirect_uris,
-            'grant_types' => ['authorization_code'],
+            'grant_types' => ['authorization_code', 'refresh_token'],
             'response_types' => ['code'],
             'token_endpoint_auth_method' => 'none',
         ], 201);
@@ -222,16 +222,38 @@ class McpOAuthController extends Controller
     }
 
     /**
-     * Échange du code d'autorisation contre le jeton Bearer (RFC 6749).
+     * Échange du code d'autorisation ou du refresh_token contre un jeton Bearer (RFC 6749).
      */
     public function token(Request $request): JsonResponse
     {
         $grantType = $request->input('grant_type');
 
+        if ($grantType === 'refresh_token') {
+            $refreshToken = $request->input('refresh_token');
+
+            if (empty($refreshToken) || ! is_string($refreshToken)) {
+                return response()->json([
+                    'error' => 'invalid_request',
+                    'error_description' => 'Le paramètre refresh_token est requis.',
+                ], 400);
+            }
+
+            try {
+                return response()->json(
+                    $this->oauthService->refreshAccessToken($refreshToken)
+                );
+            } catch (Exception $e) {
+                return response()->json([
+                    'error' => 'invalid_grant',
+                    'error_description' => $e->getMessage(),
+                ], 400);
+            }
+        }
+
         if ($grantType !== 'authorization_code') {
             return response()->json([
                 'error' => 'unsupported_grant_type',
-                'error_description' => "Seul le grant_type 'authorization_code' est supporté.",
+                'error_description' => "Seuls les grant_type 'authorization_code' et 'refresh_token' sont supportés.",
             ], 400);
         }
 

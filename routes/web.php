@@ -363,8 +363,13 @@ Route::get('/storage/{path}', function (string $path) {
 
 // Découverte OAuth 2.0 (RFC 8414 & RFC 9728 pour Claude / MCP)
 Route::get('/.well-known/oauth-authorization-server', [McpOAuthController::class, 'authorizationServerMetadata'])->name('oauth.metadata.server');
+Route::get('/.well-known/oauth-authorization-server/{path}', [McpOAuthController::class, 'authorizationServerMetadata'])
+    ->where('path', '.*')
+    ->name('mcp.oauth.authorization-server.nested');
 Route::get('/.well-known/oauth-protected-resource', [McpOAuthController::class, 'protectedResourceMetadata'])->name('oauth.metadata.resource');
-Route::get('/.well-known/oauth-protected-resource/mcp/sae', [McpOAuthController::class, 'protectedResourceMetadata'])->name('oauth.metadata.resource.mcp');
+Route::get('/.well-known/oauth-protected-resource/{path}', [McpOAuthController::class, 'protectedResourceMetadata'])
+    ->where('path', '.*')
+    ->name('mcp.oauth.protected-resource.nested');
 
 // Alias racine pour les clients MCP qui utilisent /authorize, /token et /register par défaut
 Route::get('/authorize', [McpOAuthController::class, 'authorize'])->name('oauth.authorize.root');
