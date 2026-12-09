@@ -20,6 +20,7 @@ use App\Http\Controllers\UserGuidePdfController;
 use App\Models\Document;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
@@ -245,6 +246,77 @@ Route::get('/maintenance/fix-candidate-stats', function (Request $request) {
         return response("<pre style='background:#450a0a;color:#fca5a5;padding:20px;border-radius:10px;font-family:monospace;white-space:pre-wrap;'>=== ERREUR SAE:FIX-CANDIDATE-STATS ===\n\n".e($e->getMessage())."\n\n".e($e->getTraceAsString()).'</pre>', 500);
     }
 })->name('maintenance.fix.candidate.stats');
+
+// Maintenance : test d'envoi d'e-mail SMTP (synchrone par défaut ou via Queue avec &queued=1)
+// Lien complet (envoi direct SMTP) :
+// https://www.hubsafrica.saeicubetech.com/maintenance/test-mail?to=ton-email@domaine.com&key=VOTRE_CLE_MIGRATION_SECRET
+// Lien complet (test via Queue Job) :
+// https://www.hubsafrica.saeicubetech.com/maintenance/test-mail?to=ton-email@domaine.com&queued=1&key=VOTRE_CLE_MIGRATION_SECRET
+// (Si vous êtes déjà connecté en Super Admin, le paramètre &key=... est optionnel.)
+Route::get('/maintenance/test-mail', function (Request $request) {
+    $expectedSecret = env('MIGRATION_SECRET', 'hubsafrica-migrate-force-2026');
+    $providedKey = $request->query('key');
+
+    $isAuthorized = ($providedKey && hash_equals($expectedSecret, (string) $providedKey))
+        || auth()->user()?->isSuperAdmin();
+
+    if (! $isAuthorized) {
+        abort(403, 'Accès interdit. Clé de maintenance requise (?key=...) ou session Super Admin requise.');
+    }
+
+    $recipient = trim((string) $request->query('to', auth()->user()?->email ?? ''));
+
+    if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+        return response(
+            "<pre style='background:#450a0a;color:#fca5a5;padding:20px;border-radius:10px;font-family:monospace;white-space:pre-wrap;'>=== ADRESSE E-MAIL INVALIDE OU MANQUANTE ===\n\nAjoutez ?to=adresse@domaine.com dans l'URL.</pre>",
+            422,
+        );
+    }
+
+    $useQueue = $request->boolean('queued');
+    $mailer = (string) config('mail.default');
+    $fromAddress = (string) config('mail.from.address');
+    $smtpHost = (string) config("mail.mailers.{$mailer}.host", '—');
+    $smtpPort = (string) config("mail.mailers.{$mailer}.port", '—');
+    $subject = 'Test e-mail Hubs Africa ('.($useQueue ? 'Queue' : 'Direct').' — '.now()->format('d/m/Y H:i:s').')';
+    $body = "Ceci est un e-mail de test envoyé depuis Hubs Africa.\nMode : ".($useQueue ? 'File d\'attente (Queue)' : 'Envoi direct (Sync)')."\nMailer : {$mailer}\nDate : ".now()->toDateTimeString();
+
+    try {
+        if ($useQueue) {
+            dispatch(static function () use ($recipient, $subject, $body): void {
+                Mail::raw($body, static function ($message) use ($recipient, $subject): void {
+                    $message->to($recipient)->subject($subject);
+                });
+            });
+        } else {
+            Mail::raw($body, static function ($message) use ($recipient, $subject): void {
+                $message->to($recipient)->subject($subject);
+            });
+        }
+
+        $statusLine = $useQueue
+            ? '=== E-MAIL DE TEST MIS EN FILE D\'ATTENTE (QUEUE) ==='
+            : '=== E-MAIL DE TEST ENVOYÉ AVEC SUCCÈS ===';
+
+        $details = implode("\n", [
+            $statusLine,
+            '',
+            "Destinataire : {$recipient}",
+            'Mode         : '.($useQueue ? 'Queue ('.config('queue.default').')' : 'Direct (SMTP synchrone)'),
+            "Mailer       : {$mailer}",
+            "Expéditeur   : {$fromAddress}",
+            "Serveur SMTP : {$smtpHost}:{$smtpPort}",
+            'Date         : '.now()->toDateTimeString(),
+        ]);
+
+        return response("<pre style='background:#0f172a;color:#34d399;padding:20px;border-radius:10px;font-family:monospace;white-space:pre-wrap;'>".e($details).'</pre>');
+    } catch (Throwable $e) {
+        return response(
+            "<pre style='background:#450a0a;color:#fca5a5;padding:20px;border-radius:10px;font-family:monospace;white-space:pre-wrap;'>=== ERREUR ENVOI E-MAIL ===\n\n".e($e->getMessage())."\n\nMailer : ".e($mailer)."\nServeur : ".e($smtpHost).':'.e($smtpPort).'</pre>',
+            500,
+        );
+    }
+})->name('maintenance.test.mail');
 
 // Fallback pour servir les fichiers du disque public (et de façon sécurisée les uploads privés form-builder/)
 Route::get('/storage/{path}', function (string $path) {

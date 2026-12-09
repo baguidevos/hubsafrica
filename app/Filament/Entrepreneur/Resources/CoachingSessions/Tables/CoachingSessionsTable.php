@@ -47,7 +47,11 @@ class CoachingSessionsTable
                             return null;
                         }
 
-                        $attendee = $record->attendees()->where('entrepreneur_id', $entrepreneur->id)->first();
+                        $attendee = $record->relationLoaded('attendees')
+                            ? $record->attendees->first()
+                            : $record->attendees()
+                                ->whereHas('project', fn ($projectQuery) => $projectQuery->where('entrepreneur_id', $entrepreneur->id))
+                                ->first();
                         if (! $attendee) {
                             return $record->isCollective() ? 'Inscrit' : null;
                         }

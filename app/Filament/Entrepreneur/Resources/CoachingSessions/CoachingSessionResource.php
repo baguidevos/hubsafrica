@@ -11,6 +11,7 @@ use App\Filament\Entrepreneur\Resources\CoachingSessions\Schemas\CoachingSession
 use App\Filament\Entrepreneur\Resources\CoachingSessions\Tables\CoachingSessionsTable;
 use App\Models\CoachingSession;
 use App\Models\Enrollment;
+use App\Models\Project;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -59,15 +60,29 @@ class CoachingSessionResource extends Resource
             return $query->whereRaw('1 = 0');
         }
 
+        $projectIds = Project::withoutGlobalScopes()
+            ->where('entrepreneur_id', $entrepreneur->id)
+            ->pluck('id');
+
         $cohortIds = Enrollment::where('entrepreneur_id', $entrepreneur->id)
-            ->whereIn('status', ['ACCEPTE', 'EN_COURS', 'VALIDE', 'ACTIF'])
+            ->whereIn('status', ['ACCEPTE', 'EN_COURS', 'VALIDE', 'ACTIF', 'ACTIVE'])
             ->pluck('cohort_id');
 
-        return $query->where(function ($q) use ($entrepreneur, $cohortIds) {
-            $q->where('entrepreneur_id', $entrepreneur->id)
-                ->orWhereHas('attendees', fn ($att) => $att->where('entrepreneur_id', $entrepreneur->id))
-                ->orWhereIn('cohort_id', $cohortIds);
-        });
+        return $query
+            ->with([
+                'attendees' => fn ($attendeeQuery) => $attendeeQuery->whereIn('project_id', $projectIds),
+            ])
+            ->where(function (Builder $q) use ($entrepreneur, $projectIds, $cohortIds): void {
+                $q->where('entrepreneur_id', $entrepreneur->id)
+                    ->when(
+                        $projectIds->isNotEmpty(),
+                        fn (Builder $subQuery): Builder => $subQuery->orWhereHas(
+                            'attendees',
+                            fn (Builder $attendeeQuery): Builder => $attendeeQuery->whereIn('project_id', $projectIds),
+                        ),
+                    )
+                    ->orWhereIn('cohort_id', $cohortIds);
+            });
     }
 
     public static function canEdit(Model $record): bool
