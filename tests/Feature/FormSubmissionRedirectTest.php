@@ -6,6 +6,7 @@ use App\Enums\Gender;
 use App\Enums\ProgramStatus;
 use App\Enums\ProjectStatus;
 use App\Listeners\HandleCandidatureSubmission;
+use App\Models\Coach;
 use App\Models\Entrepreneur;
 use App\Models\Form;
 use App\Models\Program;
@@ -351,4 +352,171 @@ test('candidature submission lets entrepreneur pass to portal when both project 
 
     expect($form->redirect_url)->toBe('/portal')
         ->and(session()->get(FormSubmissionRedirectResolver::SESSION_PROJECT_URL_KEY))->toBe('/portal');
+});
+
+test('candidature submission links existing entrepreneur found by email without user_id and opens edit page', function () {
+    Mail::fake();
+
+    $owner = User::factory()->create();
+    $sae = Sae::create([
+        'owner_id' => $owner->id,
+        'name' => 'CUBE',
+        'slug' => 'cube-link-'.uniqid(),
+    ]);
+
+    $program = Program::create([
+        'sae_id' => $sae->id,
+        'name' => 'Cohorte 2026',
+        'slug' => 'cohorte-link-'.uniqid(),
+        'status' => ProgramStatus::OUVERT_CANDIDATURES,
+    ]);
+
+    $form = Form::create([
+        'sae_id' => $sae->id,
+        'program_id' => $program->id,
+        'name' => 'Candidature',
+        'slug' => 'candidature-link-'.uniqid(),
+        'type' => FormType::CANDIDATURE,
+    ]);
+
+    $candidate = User::factory()->create(['email' => 'imported@example.com']);
+
+    $importedEntrepreneur = Entrepreneur::create([
+        'user_id' => null,
+        'sae_id' => $sae->id,
+        'first_name' => 'Moussa',
+        'last_name' => 'Ndiaye',
+        'email' => $candidate->email,
+        'phone' => '+221771112233',
+        'gender' => Gender::M,
+        'birth_date' => '1992-03-10',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Licence',
+        'profession' => 'Développeur',
+        'professional_status' => 'Indépendant',
+        'status' => EntrepreneurStatus::ACTIVE,
+    ]);
+
+    $this->actingAs($candidate);
+
+    $submission = FormSubmission::create([
+        'form_id' => $form->id,
+        'user_id' => $candidate->id,
+        'number' => 1,
+        'data' => [
+            'project_name' => 'FinPay',
+            'sector' => 'Fintech',
+        ],
+    ]);
+
+    $context = new SubmissionContext(
+        ip: '127.0.0.1',
+        userAgent: 'Pest',
+        sourceUrl: 'https://hub-africa.com/forms/'.$form->slug,
+        channel: 'livewire',
+        userId: $candidate->id,
+    );
+
+    app(HandleCandidatureSubmission::class)->handle(new SubmissionReceived($form, $submission, $context));
+
+    expect($importedEntrepreneur->fresh()->user_id)->toBe($candidate->id);
+
+    $this->actingAs($candidate)
+        ->get($form->redirect_url)
+        ->assertOk();
+});
+
+test('sae manager or coach submitting a candidature form does not create parasitic entrepreneur records and redirects to their own portal', function () {
+    Mail::fake();
+
+    $owner = User::factory()->create();
+    $sae = Sae::create([
+        'owner_id' => $owner->id,
+        'name' => 'CUBE',
+        'slug' => 'cube-staff-'.uniqid(),
+    ]);
+
+    $program = Program::create([
+        'sae_id' => $sae->id,
+        'name' => 'Cohorte 2026',
+        'slug' => 'cohorte-staff-'.uniqid(),
+        'status' => ProgramStatus::OUVERT_CANDIDATURES,
+    ]);
+
+    $form = Form::create([
+        'sae_id' => $sae->id,
+        'program_id' => $program->id,
+        'name' => 'Candidature Staff',
+        'slug' => 'candidature-staff-'.uniqid(),
+        'type' => FormType::CANDIDATURE,
+    ]);
+
+    $coachUser = User::factory()->create(['email' => 'coach-applicant@example.com']);
+    $coachUser->saes()->attach($sae->id, ['role' => 'COACH', 'status' => 'ACTIVE']);
+    Coach::create([
+        'sae_id' => $sae->id,
+        'user_id' => $coachUser->id,
+        'name' => 'Ibrahima Fall',
+        'email' => $coachUser->email,
+    ]);
+
+    $this->actingAs($coachUser);
+
+    $submission = FormSubmission::create([
+        'form_id' => $form->id,
+        'user_id' => $coachUser->id,
+        'number' => 1,
+        'data' => [
+            'project_name' => 'Coach Venture',
+            'sector' => 'Éducation',
+        ],
+    ]);
+
+    $context = new SubmissionContext(
+        ip: '127.0.0.1',
+        userAgent: 'Pest',
+        sourceUrl: 'https://hub-africa.com/forms/'.$form->slug,
+        channel: 'livewire',
+        userId: $coachUser->id,
+    );
+
+    app(HandleCandidatureSubmission::class)->handle(new SubmissionReceived($form, $submission, $context));
+
+    expect(Entrepreneur::withoutGlobalScopes()->where('user_id', $coachUser->id)->exists())->toBeFalse()
+        ->and(Project::withoutGlobalScopes()->where('name', 'Coach Venture')->exists())->toBeFalse()
+        ->and($form->redirect_url)->toBe('/coach')
+        ->and(session()->get(FormSubmissionRedirectResolver::SESSION_PROJECT_URL_KEY))->toBe('/coach');
+});
+
+test('entrepreneur cannot access entrepreneur portal of an unrelated SAE', function () {
+    $ownerA = User::factory()->create();
+    $saeA = Sae::create([
+        'owner_id' => $ownerA->id,
+        'name' => 'SAE A',
+        'slug' => 'sae-a-'.uniqid(),
+    ]);
+
+    $ownerC = User::factory()->create();
+    $saeC = Sae::create([
+        'owner_id' => $ownerC->id,
+        'name' => 'SAE C',
+        'slug' => 'sae-c-'.uniqid(),
+    ]);
+
+    $candidate = User::factory()->create();
+    $candidate->saes()->attach($saeA->id, ['role' => 'ENTREPRENEUR', 'status' => 'ACTIVE']);
+
+    Entrepreneur::create([
+        'user_id' => $candidate->id,
+        'sae_id' => $saeA->id,
+        'first_name' => 'Fatou',
+        'last_name' => 'Sarr',
+        'email' => $candidate->email,
+        'status' => EntrepreneurStatus::ACTIVE,
+    ]);
+
+    $this->actingAs($candidate)
+        ->get("/portal/{$saeC->slug}")
+        ->assertNotFound();
 });

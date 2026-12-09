@@ -182,7 +182,7 @@ test('new entrepreneur can submit complete application through livewire applicat
 
     $this->actingAs($createdUser)
         ->get(route('filament.entrepreneur.pages.dashboard', ['tenant' => $sae]))
-        ->assertOk();
+        ->assertRedirect(route('filament.entrepreneur.pages.profile-page', ['tenant' => $sae]));
 
     $createdProject = Project::where('entrepreneur_id', $createdEntrepreneur->id)->first();
     expect($createdProject)->not->toBeNull();

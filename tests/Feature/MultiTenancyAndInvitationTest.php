@@ -101,6 +101,16 @@ test('coach can access coach tenant dashboard', function () {
 test('entrepreneur can access portal tenant dashboard', function () {
     $this->seed();
     $entrepreneurUser = User::where('email', 'ousmane.fall@ecobat.sn')->first();
+    $entrepreneurUser->entrepreneurProfile?->update([
+        'phone' => '+221770001122',
+        'gender' => 'M',
+        'birth_date' => '1990-05-15',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Entrepreneur',
+        'professional_status' => 'Indépendant',
+    ]);
     $this->actingAs($entrepreneurUser)->get('/portal/teranga-africa')->assertOk();
 });
 

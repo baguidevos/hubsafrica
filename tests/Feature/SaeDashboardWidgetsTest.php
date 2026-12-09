@@ -428,6 +428,14 @@ test('entrepreneur without project is redirected to dashboard when accessing oth
         'first_name' => 'Mariama',
         'last_name' => 'Diallo',
         'email' => $user->email,
+        'phone' => '+221770001122',
+        'gender' => 'F',
+        'birth_date' => '1994-06-15',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Ingénieure',
+        'professional_status' => 'Indépendant',
         'status' => EntrepreneurStatus::ACTIVE,
     ]);
 

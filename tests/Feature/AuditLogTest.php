@@ -160,6 +160,7 @@ test('authentication events are recorded in audit_logs', function () {
 test('sae audit log resource is read-only and lists recorded actions', function () {
     $user = User::factory()->create(['name' => 'Admin SAE']);
     $sae = Sae::create([
+        'owner_id' => $user->id,
         'name' => 'SAE Panel Audit',
         'slug' => 'sae-panel-audit',
     ]);

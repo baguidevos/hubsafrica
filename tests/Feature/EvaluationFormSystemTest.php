@@ -68,6 +68,14 @@ test('form unlock can be created with due date and tracks overdue status', funct
         'first_name' => 'Aminata',
         'last_name' => 'Diallo',
         'email' => $user->email,
+        'phone' => '+221770001122',
+        'gender' => 'M',
+        'birth_date' => '1993-04-12',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Entrepreneur',
+        'professional_status' => 'Indépendant',
         'status' => 'ACTIVE',
     ]);
 
@@ -108,6 +116,14 @@ test('entrepreneur questionnaires page computes navigation badge and widget dete
         'first_name' => 'Mamadou',
         'last_name' => 'Ba',
         'email' => $user->email,
+        'phone' => '+221770001122',
+        'gender' => 'M',
+        'birth_date' => '1993-04-12',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Entrepreneur',
+        'professional_status' => 'Indépendant',
         'status' => 'ACTIVE',
     ]);
 
@@ -143,6 +159,14 @@ test('handle evaluation submission listener marks unlock as completed, logs time
         'first_name' => 'Khadija',
         'last_name' => 'Ndiaye',
         'email' => $user->email,
+        'phone' => '+221770001122',
+        'gender' => 'M',
+        'birth_date' => '1993-04-12',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Entrepreneur',
+        'professional_status' => 'Indépendant',
         'status' => 'ACTIVE',
     ]);
 
@@ -198,6 +222,14 @@ test('fill questionnaire route and page are properly defined and accessible to a
         'first_name' => 'Ousmane',
         'last_name' => 'Fall',
         'email' => $user->email,
+        'phone' => '+221770001122',
+        'gender' => 'M',
+        'birth_date' => '1993-04-12',
+        'country' => 'Sénégal',
+        'territory' => 'Dakar',
+        'education_level' => 'Master',
+        'profession' => 'Entrepreneur',
+        'professional_status' => 'Indépendant',
         'status' => 'ACTIVE',
     ]);
 

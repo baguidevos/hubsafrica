@@ -87,10 +87,34 @@ class HandleCandidatureSubmission
                 return;
             }
 
+            // Empêcher la création de comptes/fiches entrepreneur parasites pour les comptes staff (Admin, Responsable SAE, Coach)
+            if ($user->isSuperAdmin() || $user->isSaeManager() || $user->isCoach()) {
+                DB::rollBack();
+
+                $portalUrl = $user->resolvePrimaryPortal()['url'];
+                session()->flash(FormSubmissionRedirectResolver::SESSION_PROJECT_URL_KEY, $portalUrl);
+                $form->setAttribute('redirect_url', $portalUrl);
+
+                Notification::make()
+                    ->title('Candidature réservée aux comptes entrepreneurs')
+                    ->body('Les comptes administrateur, responsable SAE et coach ne peuvent pas déposer de candidature entrepreneur.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
             // 3. Création ou mise à jour du profil Entrepreneur
-            $entrepreneur = Entrepreneur::where('user_id', $user->id)
-                ->orWhere('email', $user->email)
+            $entrepreneur = Entrepreneur::withoutGlobalScopes()
+                ->where('user_id', $user->id)
                 ->first();
+
+            if (! $entrepreneur && filled($user->email)) {
+                $entrepreneur = Entrepreneur::withoutGlobalScopes()
+                    ->where('email', $user->email)
+                    ->whereNull('user_id')
+                    ->first();
+            }
 
             $detectedGender = SaeGenderBreakdownService::extractGenderFromAnswers($data);
             $detectedCountry = CountryCatalog::extractCountryFromAnswers($data);
@@ -124,6 +148,9 @@ class HandleCandidatureSubmission
                 if (empty($entrepreneur->territory) && (! empty($data['city']) || ! empty($data['territory']))) {
                     $updates['territory'] = $data['city'] ?? $data['territory'];
                 }
+                if (empty($entrepreneur->user_id)) {
+                    $updates['user_id'] = $user->id;
+                }
                 if ($saeId && empty($entrepreneur->sae_id)) {
                     $updates['sae_id'] = $saeId;
                 }
@@ -139,12 +166,18 @@ class HandleCandidatureSubmission
                 ]);
             }
 
-            // 4. Création ou association du Projet (Startup)
+            // 4. Création ou association du Projet (Startup) dans la SAE cible
             $projectName = $data['project_name'] ?? ('Projet '.$entrepreneur->first_name);
 
-            $project = Project::where('entrepreneur_id', $entrepreneur->id)
-                ->where('name', $projectName)
-                ->first();
+            $projectQuery = Project::withoutGlobalScopes()
+                ->where('entrepreneur_id', $entrepreneur->id)
+                ->where('name', $projectName);
+
+            if ($saeId) {
+                $projectQuery->where('sae_id', $saeId);
+            }
+
+            $project = $projectQuery->first();
 
             if (! $project) {
                 $project = Project::create([
