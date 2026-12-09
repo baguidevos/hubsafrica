@@ -388,33 +388,33 @@ class EvaluationFormResource extends FormResource
                             ->success()
                             ->send();
                     }),
-                Action::make('duplicateAsTemplate')
-                    ->label('Créer template SAE')
-                    ->icon('heroicon-o-document-duplicate')
-                    ->color('warning')
-                    ->tooltip('Dupliquer ce formulaire comme template personnalisable pour votre structure')
-                    ->action(function (Form $record, ApplicationFormTemplateService $service) {
-                        $saeId = Filament::getTenant()?->id;
-                        if (! $saeId) {
-                            return;
-                        }
-                        $newForm = $service->duplicateAsSaeTemplate($record, $saeId);
-                        Notification::make()
-                            ->title('Template créé !')
-                            ->body("Le template « {$newForm->name} » a été ajouté à votre structure.")
-                            ->success()
-                            ->send();
-                    }),
-                EditAction::make()
-                    ->visible(fn (Form $record) => ! $record->is_standard),
-                FormActions::share(),
-                Action::make('open')
-                    ->label(__('packstub-form-builder::form-builder.actions.open_page'))
-                    ->icon('heroicon-o-arrow-top-right-on-square')
-                    ->url(fn (Form $record): ?string => $record->isPrivate() ? $record->shareUrl() : $record->pageUrl(), shouldOpenInNewTab: true)
-                    ->visible(fn (Form $record): bool => $record->pageUrl() !== null),
-                ActionGroup::make([
                     FormActions::duplicate(),
+                // Action::make('duplicateAsTemplate')
+                //     ->label('Créer template SAE')
+                //     ->icon('heroicon-o-document-duplicate')
+                //     ->color('warning')
+                //     ->tooltip('Dupliquer ce formulaire comme template personnalisable pour votre structure')
+                //     ->action(function (Form $record, ApplicationFormTemplateService $service) {
+                //         $saeId = Filament::getTenant()?->id;
+                //         if (! $saeId) {
+                //             return;
+                //         }
+                //         $newForm = $service->duplicateAsSaeTemplate($record, $saeId);
+                //         Notification::make()
+                //             ->title('Template créé !')
+                //             ->body("Le template « {$newForm->name} » a été ajouté à votre structure.")
+                //             ->success()
+                //             ->send();
+                //     }),
+                // FormActions::share(),
+                ActionGroup::make([
+                    EditAction::make()
+                        ->visible(fn (Form $record) => ! $record->is_standard),
+                    Action::make('open')
+                        ->label(__('packstub-form-builder::form-builder.actions.open_page'))
+                        ->icon('heroicon-o-arrow-top-right-on-square')
+                        ->url(fn (Form $record): ?string => $record->isPrivate() ? $record->shareUrl() : $record->pageUrl(), shouldOpenInNewTab: true)
+                        ->visible(fn (Form $record): bool => $record->pageUrl() !== null),
                     FormActions::export(),
                     DeleteAction::make()
                         ->visible(fn (Form $record) => ! $record->is_standard),

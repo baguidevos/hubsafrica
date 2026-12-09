@@ -249,7 +249,7 @@ Route::get('/maintenance/fix-candidate-stats', function (Request $request) {
 
 // Maintenance : test d'envoi d'e-mail SMTP (synchrone par défaut ou via Queue avec &queued=1)
 // Lien complet (envoi direct SMTP) :
-// https://www.hubsafrica.saeicubetech.com/maintenance/test-mail?to=ton-email@domaine.com&key=VOTRE_CLE_MIGRATION_SECRET
+// https://www.hubsafrica.saeicubetech.com/maintenance/test-mail?to=ton-email@domaine.com&key=hubsafrica-migrate-force-2026
 // Lien complet (test via Queue Job) :
 // https://www.hubsafrica.saeicubetech.com/maintenance/test-mail?to=ton-email@domaine.com&queued=1&key=VOTRE_CLE_MIGRATION_SECRET
 // (Si vous êtes déjà connecté en Super Admin, le paramètre &key=... est optionnel.)
