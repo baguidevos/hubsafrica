@@ -3,6 +3,7 @@
 namespace App\Filament\Coach\Resources\DeliverableSubmissions\Tables;
 
 use App\Enums\DeliverableSubmissionStatus;
+use App\Models\DeliverableDefinition;
 use App\Models\DeliverableSubmission;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -16,6 +17,7 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class DeliverableSubmissionsTable
 {
@@ -57,13 +59,26 @@ class DeliverableSubmissionsTable
                     ->sortable(),
             ])
             ->filters([
+                SelectFilter::make('definition_id')
+                    ->label('Livrable déposé')
+                    ->relationship(
+                        name: 'definition',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query): Builder => $query
+                            ->whereHas('submissions')
+                            ->orderBy('sequence_order')
+                            ->orderBy('name'),
+                    )
+                    ->getOptionLabelFromRecordUsing(fn (DeliverableDefinition $record): string => filled($record->sequence_order)
+                        ? "N°{$record->sequence_order} — {$record->name}"
+                        : $record->name)
+                    ->multiple()
+                    ->searchable()
+                    ->preload(),
+
                 SelectFilter::make('status')
                     ->label('Statut')
                     ->options(DeliverableSubmissionStatus::class),
-
-                SelectFilter::make('definition_id')
-                    ->label('Livrable')
-                    ->relationship('definition', 'name'),
             ])
             ->recordActions([
                 Action::make('download')

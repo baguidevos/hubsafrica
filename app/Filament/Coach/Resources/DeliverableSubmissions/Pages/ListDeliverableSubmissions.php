@@ -3,8 +3,13 @@
 namespace App\Filament\Coach\Resources\DeliverableSubmissions\Pages;
 
 use App\Filament\Coach\Resources\DeliverableSubmissions\DeliverableSubmissionResource;
+use App\Models\DeliverableDefinition;
+use App\Services\DeliverableSubmissionsExportService;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Facades\Filament;
 use Filament\Resources\Pages\ListRecords;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ListDeliverableSubmissions extends ListRecords
 {
@@ -13,7 +18,34 @@ class ListDeliverableSubmissions extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('export_excel')
+                ->label('Exporter en Excel')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('success')
+                ->action(function (): StreamedResponse {
+                    $query = $this->getFilteredSortedTableQuery() ?? static::getResource()::getEloquentQuery();
+
+                    return app(DeliverableSubmissionsExportService::class)->streamXlsx(
+                        submissions: $query,
+                        saeSlug: Filament::getTenant()?->slug ?? Filament::getTenant()?->name,
+                        deliverableName: $this->resolveSelectedDeliverableName(),
+                    );
+                }),
             CreateAction::make(),
         ];
+    }
+
+    private function resolveSelectedDeliverableName(): ?string
+    {
+        $filterState = $this->getTableFilterState('definition_id');
+        $selectedIds = array_values(array_filter((array) ($filterState['values'] ?? [])));
+
+        if (count($selectedIds) !== 1) {
+            return null;
+        }
+
+        return DeliverableDefinition::query()
+            ->whereKey($selectedIds[0])
+            ->value('name');
     }
 }

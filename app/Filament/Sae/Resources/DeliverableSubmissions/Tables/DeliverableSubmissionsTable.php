@@ -3,6 +3,7 @@
 namespace App\Filament\Sae\Resources\DeliverableSubmissions\Tables;
 
 use App\Enums\DeliverableSubmissionStatus;
+use App\Models\DeliverableDefinition;
 use App\Models\DeliverableSubmission;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -19,6 +20,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class DeliverableSubmissionsTable
 {
@@ -86,9 +88,28 @@ class DeliverableSubmissionsTable
                     ->sortable(),
             ])
             ->filters([
+                SelectFilter::make('definition_id')
+                    ->label('Livrable déposé')
+                    ->relationship(
+                        name: 'definition',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query): Builder => $query
+                            ->whereHas('submissions')
+                            ->orderBy('sequence_order')
+                            ->orderBy('name'),
+                    )
+                    ->getOptionLabelFromRecordUsing(fn (DeliverableDefinition $record): string => filled($record->sequence_order)
+                        ? "N°{$record->sequence_order} — {$record->name}"
+                        : $record->name)
+                    ->multiple()
+                    ->searchable()
+                    ->preload(),
+
                 SelectFilter::make('cohort_id')
                     ->label('Cohorte')
-                    ->relationship('cohort', 'name'),
+                    ->relationship('cohort', 'name')
+                    ->searchable()
+                    ->preload(),
 
                 SelectFilter::make('status')
                     ->label('Statut')
@@ -97,13 +118,11 @@ class DeliverableSubmissionsTable
                 TernaryFilter::make('is_late')
                     ->label('Retard de soumission'),
 
-                SelectFilter::make('definition_id')
-                    ->label('Livrable')
-                    ->relationship('definition', 'name'),
-
                 SelectFilter::make('project_id')
                     ->label('Projet')
-                    ->relationship('project', 'name'),
+                    ->relationship('project', 'name')
+                    ->searchable()
+                    ->preload(),
             ])
             ->recordActions([
                 Action::make('download')
